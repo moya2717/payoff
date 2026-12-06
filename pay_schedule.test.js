@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { PaySchedule, Payroll } from "../js/models/pay_schedule.js"
+import { PaySchedule, Payroll } from "./pay_schedule.js"
 
 const days = dates => dates.map(d => `${d.getMonth() + 1}/${d.getDate()}`)
 

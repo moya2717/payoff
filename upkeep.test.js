@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { upkeepSummary, byNewest } from "../js/models/upkeep.js"
-import { Ledger } from "../js/models/ledger.js"
+import { upkeepSummary, byNewest } from "./upkeep.js"
+import { Ledger } from "./ledger.js"
 
 class MemoryStorage {
   #items = new Map()

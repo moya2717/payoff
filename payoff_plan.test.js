@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { PayoffPlan, minimumCentsFor } from "../js/models/payoff_plan.js"
+import { PayoffPlan, minimumCentsFor } from "./payoff_plan.js"
 
 const JAN = new Date(2027, 0, 1)
 const card = (attributes) => ({ id: attributes.name, apr: 0, minimumPayment: 25, ...attributes })

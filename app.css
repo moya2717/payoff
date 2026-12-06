@@ -358,3 +358,11 @@ h3 a { text-transform: none; text-decoration: none; font-size: 15px; }
 .wide.first { margin-top: 0; }
 .note.center { text-align: center; }
 nav a { white-space: nowrap; }
+
+/* Savings */
+
+.savings-whatif { margin-top: 16px; }
+.savings-whatif p { margin: 12px 0 0; }
+.savings-whatif .breakdown { margin: 12px 0 0; }
+.savings-whatif .breakdown dd { font-weight: 600; }
+.caution { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); font-size: 15px; }

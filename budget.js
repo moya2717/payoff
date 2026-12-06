@@ -1,14 +1,16 @@
-// Money in and money out: the household's paychecks, fixed bills, everyday
-// spending, and one-time windfalls.
+// Money in and money out: savings first, then the household's paychecks,
+// fixed bills, everyday spending, and one-time windfalls.
 
-import { PaySchedule, addDays } from "../models/pay_schedule.js"
-import { html, money, ordinal, monthYear } from "../helpers.js"
+import { PaySchedule, addDays } from "./pay_schedule.js"
+import { html, money, percent, ordinal, monthYear, duration } from "./helpers.js"
 
 export function renderBudget(ledger) {
   const bills = [...ledger.all("bills")].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99))
   const spending = [...ledger.all("spending")].sort((a, b) => b.amount - a.amount)
 
   return html`
+    ${savingsSection(ledger)}
+
     ${incomesSection(ledger)}
 
     <section>
@@ -43,12 +45,71 @@ export function renderBudget(ledger) {
     <section>
       <dl class="breakdown card-panel">
         <div><dt>Regular income</dt><dd>${money(ledger.income)}</dd></div>
+        <div><dt>Savings</dt><dd>−${money(ledger.savingsTotal)}</dd></div>
         <div><dt>Bills + spending</dt><dd>−${money(ledger.billsTotal + ledger.spendingTotal)}</dd></div>
         <div class="sum ${ledger.leftover < 0 ? "bad" : ""}"><dt>Left for cards</dt><dd>${money(ledger.leftover)}</dd></div>
       </dl>
     </section>
   `
 }
+
+function savingsSection(ledger) {
+  const goals = ledger.all("savings")
+
+  return html`
+    <section>
+      <h3>Savings <span class="total">${money(ledger.savingsTotal)}/mo</span></h3>
+      <ul class="list">
+        ${goals.length ? goals.map(goal => html`
+          <li class="row" data-action="edit" data-kind="savings" data-id="${goal.id}">
+            <div>
+              <strong>${goal.name}</strong>
+              ${hasValue(goal.saved) ? html`<small>${money(goal.saved)} saved so far</small>` : ""}
+            </div>
+            <span class="amount">${money(goal.amount)}</span>
+          </li>
+        `) : html`<li class="row muted">Emergency fund, vacation, anything you set aside each month.</li>`}
+      </ul>
+      <button class="secondary wide" data-action="new" data-kind="savings">Add savings goal</button>
+      <p class="note">Savings comes out first, before bills and cards.</p>
+      ${ledger.savingsTotal > 0 && ledger.debtTotal > 0 ? html`
+        <div class="card-panel savings-whatif">
+          <label class="field inline">
+            <span>What if I only saved…</span>
+            <input data-savings-whatif inputmode="decimal" placeholder="${money(Math.round(ledger.savingsTotal / 2), { whole: true })}" aria-label="Savings amount to try" autocomplete="off">
+          </label>
+          <div class="whatif" data-savings-result>${renderSavingsWhatIf(ledger, null)}</div>
+        </div>` : ""}
+    </section>
+  `
+}
+
+// Re-rendered live as you type, without redrawing the page.
+export function renderSavingsWhatIf(ledger, amount) {
+  const current = ledger.savingsTotal
+  if (amount === null) return html`You save <strong>${money(current)}</strong> a month. Type a smaller amount to see what the difference would do for your cards.`
+  if (amount >= current) return html`That's not less than the ${money(current)} you save now.`
+
+  const freed = current - amount
+  const base = ledger.plan()
+  const focus = base.focusIn(0) ?? base.cards[0]
+  const once = ledger.plan(undefined, { extraNow: freed })
+  const always = ledger.plan(undefined, { extraMonthly: freed })
+  const months = base.paysOff && always.paysOff ? base.monthsToFreedom - always.monthsToFreedom : 0
+
+  return html`
+    <p><strong>${money(freed)}</strong> more would go to <strong>${focus.name}</strong>, which charges ${percent(focus.apr)}. A savings account earns far less than that, so every dollar moved there works harder.</p>
+    <dl class="breakdown">
+      <div><dt>Just this month</dt><dd>saves ${money(base.totalInterest - once.totalInterest)} interest</dd></div>
+      <div><dt>Every month</dt><dd>saves ${money(base.totalInterest - always.totalInterest, { whole: true })}${months > 0 ? html`, ${duration(months)} sooner` : ""}</dd></div>
+    </dl>
+    ${ledger.knowsSavedSoFar && ledger.savedSoFar < 1000 ? html`
+      <p class="caution">⚠️ You have ${money(ledger.savedSoFar)} saved. Try to keep at least $1,000 for emergencies, so a surprise bill doesn't go right back on a card.</p>` : ""}
+    <p class="note">To do it, lower a savings goal above. For a single month, just send the extra to ${focus.name}.</p>
+  `
+}
+
+function hasValue(value) { return value !== null && value !== undefined && value !== "" }
 
 function incomesSection(ledger) {
   const schedules = ledger.all("incomes").map(income => ({ income, schedule: new PaySchedule(income) }))

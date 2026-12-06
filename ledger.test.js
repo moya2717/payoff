@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { Ledger } from "../js/models/ledger.js"
+import { Ledger } from "./ledger.js"
 
 class MemoryStorage {
   #items = new Map()
@@ -189,4 +189,27 @@ test("the plan follows your actual paychecks once paydays are known", () => {
   // A fixed amount, plus January's extra paycheck as a windfall.
   assert.equal(ledger.plan(undefined, { from: jan }).months[0].paidCents, (1000 + 2000) * 100)
   assert.equal(ledger.plan(undefined, { from: jan }).months[1].paidCents, 1000 * 100)
+})
+
+test("savings comes out before anything is left for cards", () => {
+  const ledger = ledgerWithMoney()
+  ledger.save("savings", { name: "Emergency fund", amount: 500, saved: 800 })
+  ledger.save("savings", { name: "Vacation", amount: 100 })
+
+  assert.equal(ledger.savingsTotal, 600)
+  assert.equal(ledger.savedSoFar, 800)
+  assert.equal(ledger.leftover, 2014.5 - 600)
+})
+
+test("saving less just this month adds a one-time payment to this month only", () => {
+  const ledger = ledgerWithMoney()
+  ledger.update({ debtPayment: 300 })
+  const now = new Date(2027, 0, 1)
+
+  const base = ledger.plan(undefined, { from: now })
+  const once = ledger.plan(undefined, { from: now, extraNow: 400 })
+
+  assert.equal(once.months[0].paidCents, base.months[0].paidCents + 40000)
+  assert.equal(once.months[1].paidCents, 30000)
+  assert.ok(once.totalInterest < base.totalInterest)
 })

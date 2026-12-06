@@ -1,8 +1,8 @@
 // How to use each paycheck: what it has to cover before the next payday
 // (anyone's), and where the leftover goes.
 
-import { addMonths, firstOfMonth, startOfDay, addDays } from "../models/pay_schedule.js"
-import { html, money } from "../helpers.js"
+import { addMonths, firstOfMonth, startOfDay, addDays } from "./pay_schedule.js"
+import { html, money } from "./helpers.js"
 
 export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   const payroll = ledger.payroll
@@ -59,6 +59,11 @@ function renderCheck(check, focus, showNames) {
             <span class="amount">−${money(item.amount)}</span>
           </li>
         `)}
+        ${check.saving > 0 ? html`
+          <li class="row">
+            <div><strong>Savings</strong><small>${check.days} days of your savings goals</small></div>
+            <span class="amount">−${money(check.saving)}</span>
+          </li>` : ""}
         <li class="row">
           <div><strong>Everyday spending</strong><small>${check.days} days of your spending budget</small></div>
           <span class="amount">−${money(check.spending)}</span>

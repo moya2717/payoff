@@ -1,8 +1,8 @@
 // The maintenance log: what each thing you own costs to keep running.
 // Shows every thing with its totals; tap one to see and add to its log.
 
-import { html, money, monthYear } from "../helpers.js"
-import { parseDate } from "../models/pay_schedule.js"
+import { html, money, monthYear } from "./helpers.js"
+import { parseDate } from "./pay_schedule.js"
 
 export function renderMaintenance(ledger, view = {}) {
   const asset = view.assetId && ledger.find("assets", view.assetId)

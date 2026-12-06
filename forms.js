@@ -1,11 +1,11 @@
-// One <dialog>, seven kinds of records. Each kind is described by its fields;
+// One <dialog>, eight kinds of records. Each kind is described by its fields;
 // the form is built from that description, so adding a field is one line.
 //
 // Everything is typed on the number pad or tapped. No wheels, no pickers:
 // dates are digits that get their slashes added as you type. A field with
 // showWhen only appears when a choice above it calls for it.
 
-import { FREQUENCIES } from "./models/pay_schedule.js"
+import { FREQUENCIES } from "./pay_schedule.js"
 import { html, parseNumber, parseTypedDate, parseTypedMonth, showDate, showMonth } from "./helpers.js"
 
 const money = { type: "money", inputmode: "decimal", placeholder: "0.00" }
@@ -30,6 +30,15 @@ export const FORMS = {
       { name: "firstDay", label: "Payday (day of month)", ...day, placeholder: "15", required: true, showWhen: ["frequency", "semimonthly", "monthly"],
         hint: "Use 31 for “the last day of the month.”" },
       { name: "secondDay", label: "Second payday (day of month)", ...day, placeholder: "31", required: true, showWhen: ["frequency", "semimonthly"] }
+    ]
+  },
+
+  savings: {
+    noun: "savings goal",
+    fields: [
+      { name: "name", label: "Nickname", type: "text", placeholder: "Emergency fund, Vacation, Kids…", required: true },
+      { name: "amount", label: "Save each month", ...money, required: true },
+      { name: "saved", label: "Saved so far", ...money, hint: "Optional. Lets Payoff warn you before you cut an emergency fund too thin." }
     ]
   },
 

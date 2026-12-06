@@ -2,14 +2,15 @@
 // whenever the ledger changes, we re-render the current tab. With a few dozen
 // records that's instant, and it means there's no view state to get out of sync.
 
-import { Ledger } from "./models/ledger.js"
-import { buildCalendar } from "./models/calendar.js"
-import { renderPlan, renderWhatIf } from "./views/plan.js"
-import { renderPaychecks } from "./views/paychecks.js"
-import { renderCards } from "./views/cards.js"
-import { renderBudget } from "./views/budget.js"
-import { renderMore } from "./views/more.js"
-import { renderMaintenance } from "./views/maintenance.js"
+import { Ledger } from "./ledger.js"
+import { buildCalendar } from "./calendar.js"
+import { renderPlan, renderWhatIf } from "./plan.js"
+import { renderPaychecks } from "./paychecks.js"
+import { renderCards } from "./cards.js"
+import { renderBudget } from "./budget.js"
+import { renderMore } from "./more.js"
+import { renderMaintenance } from "./maintenance.js"
+import { renderSavingsWhatIf } from "./budget.js"
 import { renderForm, readForm } from "./forms.js"
 import { parseNumber, typeDate } from "./helpers.js"
 
@@ -170,6 +171,12 @@ main.addEventListener("input", event => {
   else slider.value = Math.min(extra, 1000)
 
   main.querySelector("[data-whatif-result]").innerHTML = renderWhatIf(ledger, ledger.plan(), extra)
+})
+
+// "What if I only saved…" answers as you type.
+main.addEventListener("input", event => {
+  if (!event.target.matches("[data-savings-whatif]")) return
+  main.querySelector("[data-savings-result]").innerHTML = renderSavingsWhatIf(ledger, parseNumber(event.target.value))
 })
 
 // Dates are typed as digits; slashes appear as you go.

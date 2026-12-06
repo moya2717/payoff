@@ -1,7 +1,7 @@
 // Your credit cards, with the details that drive the plan.
 
-import { minimumCentsFor } from "../models/payoff_plan.js"
-import { html, money, percent, ordinal, monthYear } from "../helpers.js"
+import { minimumCentsFor } from "./payoff_plan.js"
+import { html, money, percent, ordinal, monthYear } from "./helpers.js"
 
 export function renderCards(ledger) {
   const cards = [...ledger.all("cards")].sort((a, b) => (Number(b.apr) || 0) - (Number(a.apr) || 0))

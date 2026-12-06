@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { PaySchedule, Payroll } from "../js/models/pay_schedule.js"
-import { PaycheckPlan } from "../js/models/paycheck_plan.js"
+import { PaySchedule, Payroll } from "./pay_schedule.js"
+import { PaycheckPlan } from "./paycheck_plan.js"
 
 const bills = [
   { id: "rent", name: "Rent", amount: 1500, dueDay: 1 },
@@ -94,4 +94,12 @@ test("each check covers bills until anyone's next payday", () => {
 
   assert.deepEqual(mine.until, new Date(2027, 0, 18))
   assert.deepEqual(names(sams), ["phone", "visa"])
+})
+
+test("each check sets aside its share of savings before cards", () => {
+  const payroll = new Payroll([new PaySchedule({ frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })])
+  const [first] = new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 730, savingsTotal: 365 }).checks
+
+  assert.equal(first.saving, 168)
+  assert.equal(first.forCards, 2000 - 168 - 1500 - 30 - 336)
 })

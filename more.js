@@ -1,6 +1,6 @@
 // Backups, and how the plan works.
 
-import { html } from "../helpers.js"
+import { html } from "./helpers.js"
 
 export function renderMore() {
   return html`

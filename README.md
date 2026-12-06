@@ -22,6 +22,9 @@ Your data never leaves your phone.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
 - **New charges**: enter what you still put on each card, and see what it costs you.
+- **Savings first**: savings goals come out before bills and cards. "What if I
+  only saved…" shows what moving the difference to your focus card would save,
+  for one month or every month, and warns you if your emergency fund is thin.
 - **Multiple incomes**: add a paycheck for each earner or job, each with its own
   schedule. Paydays merge into one household timeline.
 - **Maintenance log**: track what your car, home, or anything else costs to keep
@@ -86,30 +89,36 @@ one-person framework"):
   compromised. The tests use Node's built-in runner.
 - **Rich domain models.** The business logic lives in two models that know nothing
   about the DOM:
-  - `js/models/payoff_plan.js`: the payoff simulation (pure math, whole cents).
-  - `js/models/ledger.js`: your data, the budget math, and saving/backups.
-  - `js/models/pay_schedule.js`: every payday, and which months get extra checks.
-  - `js/models/paycheck_plan.js`: what each paycheck covers and where the rest goes.
-  - `js/models/calendar.js`: the .ics calendar export.
-  - `js/models/upkeep.js`: maintenance totals for the things you own.
-- **Views are just functions** that turn the ledger into HTML (`js/views/`). On
+  - `payoff_plan.js`: the payoff simulation (pure math, whole cents).
+  - `ledger.js`: your data, the budget math, and saving/backups.
+  - `pay_schedule.js`: every payday, and which months get extra checks.
+  - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
+  - `calendar.js`: the .ics calendar export.
+  - `upkeep.js`: maintenance totals for the things you own.
+- **Views are just functions** that turn the ledger into HTML (`plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `more.js`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
-  button; forms are generated from a field list in `js/forms.js`, so adding a card
+  button; forms are generated from a field list in `forms.js`, so adding a card
   field is one line.
 - **Optimize for programmer happiness and clarity.** Code reads like prose,
   comments explain *why*, and the HTML helper escapes everything by default.
 - **Test what matters.** The money math and data handling are covered
-  (`test/`), including a check against textbook amortization.
+  (the `*.test.js` files), including a check against textbook amortization.
+
+Everything lives in one flat folder. That keeps updates simple: upload every
+file to GitHub at once and nothing can land in the wrong place.
 
 ```
-index.html              the page shell and tab bar
-app.css                 iOS-style look, light and dark
-js/app.js               wires the Ledger to the page
-js/models/              the business logic (tested)
-js/views/               one render function per tab
-js/forms.js             add/edit forms, built from field lists
-js/helpers.js           formatting and safe HTML
+index.html, app.css     the page shell, tab bar, and iOS-style look
+app.js                  wires the Ledger to the page
+ledger.js, payoff_plan.js, pay_schedule.js,
+paycheck_plan.js, calendar.js, upkeep.js
+                        the business logic (models, all tested)
+plan.js, paychecks.js, cards.js, budget.js,
+maintenance.js, more.js one render function per screen (views)
+forms.js                add/edit forms, built from field lists
+helpers.js              formatting, typed dates, and safe HTML
+*.test.js               tests: npm test
 service-worker.js       offline support
 manifest.webmanifest    Home Screen app settings
 ```

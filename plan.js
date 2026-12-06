@@ -1,7 +1,7 @@
 // The home screen: what to pay this month, and when you'll be debt-free.
 
-import { STRATEGIES, minimumCentsFor } from "../models/payoff_plan.js"
-import { html, money, percent, monthYear, duration, ordinal } from "../helpers.js"
+import { STRATEGIES, minimumCentsFor } from "./payoff_plan.js"
+import { html, money, percent, monthYear, duration, ordinal } from "./helpers.js"
 
 export function renderPlan(ledger) {
   if (ledger.debtTotal <= 0) return emptyState(ledger)
@@ -71,7 +71,7 @@ function alerts(plan, ledger) {
   if (ledger.income <= 0 && ledger.data.debtPayment === null) {
     messages.push(html`<div class="alert"><strong>Add your income.</strong> Until then, this plan assumes you pay only the minimums. <a href="#budget" data-action="tab" data-tab="budget">Set up your budget →</a></div>`)
   } else if (ledger.leftover < 0) {
-    messages.push(html`<div class="alert bad"><strong>You're ${money(-ledger.leftover)} short each month.</strong> Your bills and spending add up to more than your income.</div>`)
+    messages.push(html`<div class="alert bad"><strong>You're ${money(-ledger.leftover)} short each month.</strong> Your savings, bills, and spending add up to more than your income.</div>`)
   }
 
   if (plan.shortfall > 0 && ledger.income > 0) {
@@ -187,6 +187,7 @@ function monthlyAmount(ledger, plan) {
         <dl class="breakdown">
           <div><dt>Regular paychecks</dt><dd>${money(ledger.income)}</dd></div>
           <div><dt>Bills</dt><dd>−${money(ledger.billsTotal)}</dd></div>
+          <div><dt>Savings</dt><dd>−${money(ledger.savingsTotal)}</dd></div>
           <div><dt>Spending</dt><dd>−${money(ledger.spendingTotal)}</dd></div>
           <div class="sum"><dt>Left over</dt><dd>${money(ledger.leftover)}</dd></div>
         </dl>

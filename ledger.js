@@ -1,5 +1,5 @@
 // The Ledger is everything you've told the app: the household's incomes,
-// bills, spending budget, windfalls, credit cards, and the maintenance log
+// savings, bills, spending budget, windfalls, credit cards, and the maintenance log
 // for the things you own (assets and their upkeep). It saves itself to this device and nowhere else.
 //
 // Records are plain objects so they serialize cleanly for backups.
@@ -11,6 +11,7 @@ import { upkeepSummary, byNewest } from "./upkeep.js"
 
 const EMPTY = {
   incomes: [],
+  savings: [],
   debtPayment: null,
   strategy: "avalanche",
   bills: [],
@@ -37,7 +38,13 @@ export class Ledger extends EventTarget {
   get income() { return this.payroll.monthlyIncome }
   get billsTotal() { return total(this.data.bills) }
   get spendingTotal() { return total(this.data.spending) }
-  get leftover() { return round(this.income - this.billsTotal - this.spendingTotal) }
+
+  // Savings comes out first: pay yourself, then the bills, then the cards.
+  get savingsTotal() { return total(this.data.savings) }
+  get savedSoFar() { return round(this.data.savings.reduce((sum, goal) => sum + (Number(goal.saved) || 0), 0)) }
+  get knowsSavedSoFar() { return this.data.savings.some(goal => goal.saved !== null && goal.saved !== undefined && goal.saved !== "") }
+
+  get leftover() { return round(this.income - this.savingsTotal - this.billsTotal - this.spendingTotal) }
 
   // When we know your paydays and you haven't picked a fixed amount, the plan
   // follows your actual paychecks month by month.
@@ -57,9 +64,11 @@ export class Ledger extends EventTarget {
   get strategy() { return this.data.strategy }
 
   // extraMonthly answers "what if I found another $100 a month?"
+  // extraNow answers "what if I put $300 more toward cards just this month?"
   // charges: false answers "what if I stopped using the cards?"
-  plan(strategy = this.strategy, { extraMonthly = 0, charges = true, from = new Date() } = {}) {
+  plan(strategy = this.strategy, { extraMonthly = 0, extraNow = 0, charges = true, from = new Date() } = {}) {
     const extras = this.extraMoney(from).filter(item => !this.followsPaychecks || item.record)
+    if (extraNow > 0) extras.push({ on: firstOfMonth(from), amount: extraNow })
 
     return new PayoffPlan({
       cards: this.data.cards,
@@ -104,7 +113,8 @@ export class Ledger extends EventTarget {
       month,
       bills: this.data.bills,
       cards: this.data.cards,
-      spendingTotal: this.spendingTotal
+      spendingTotal: this.spendingTotal,
+      savingsTotal: this.savingsTotal
     })
   }
 

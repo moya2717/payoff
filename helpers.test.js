@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { typeDate, parseTypedDate, parseTypedMonth, showDate, showMonth, parseNumber } from "../js/helpers.js"
+import { typeDate, parseTypedDate, parseTypedMonth, showDate, showMonth, parseNumber } from "./helpers.js"
 
 test("adds slashes as you type a date", () => {
   assert.equal(typeDate("1"), "1")

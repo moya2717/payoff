@@ -40,6 +40,7 @@ export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
     for (const check of ledger.paychecks(month).checks) {
       const lines = [
         ...check.items.map(item => `• ${item.kind === "card" ? `${item.record.name} minimum` : item.record.name}: ${dollars(item.amount)}${item.due ? ` (due ${shortDate(item.due)})` : ""}`),
+        ...(check.saving > 0 ? [`• Savings: ${dollars(check.saving)}`] : []),
         `• Everyday spending: ${dollars(check.spending)}`,
         ...(check.leftover < 0 ? [`Short by ${dollars(-check.leftover)}: covered by what you held back from the last check.`] : []),
         ...(check.hold > 0 ? [`Keep ${dollars(check.hold)} in checking for a short check coming up.`] : []),
