@@ -1,20 +1,24 @@
-// The Ledger is everything you've told the app: your pay schedule, bills,
-// spending budget, windfalls, and credit cards. It saves itself to this device and nowhere else.
+// The Ledger is everything you've told the app: the household's incomes,
+// bills, spending budget, windfalls, credit cards, and the maintenance log
+// for the things you own (assets and their upkeep). It saves itself to this device and nowhere else.
 //
 // Records are plain objects so they serialize cleanly for backups.
 
 import { PayoffPlan } from "./payoff_plan.js"
-import { PaySchedule, parseDate, firstOfMonth, addMonths } from "./pay_schedule.js"
+import { PaySchedule, Payroll, parseDate, firstOfMonth, addMonths } from "./pay_schedule.js"
 import { PaycheckPlan } from "./paycheck_plan.js"
+import { upkeepSummary, byNewest } from "./upkeep.js"
 
 const EMPTY = {
-  pay: { frequency: "biweekly", paycheck: 0, payday: "", firstDay: null, secondDay: null },
+  incomes: [],
   debtPayment: null,
   strategy: "avalanche",
   bills: [],
   spending: [],
   windfalls: [],
-  cards: []
+  cards: [],
+  assets: [],
+  upkeep: []
 }
 
 export class Ledger extends EventTarget {
@@ -22,15 +26,15 @@ export class Ledger extends EventTarget {
     super()
     this.storage = storage
     this.key = key
-    this.data = { ...structuredClone(EMPTY), ...this.#read() }
+    this.data = upgrade(this.#read())
   }
 
   // Money in, money out
 
-  get paySchedule() { return new PaySchedule(this.data.pay) }
+  get payroll() { return new Payroll(this.data.incomes.map(income => new PaySchedule(income))) }
 
-  // Budgeted on the paychecks you get every month. Extra checks are windfalls.
-  get income() { return this.paySchedule.monthlyIncome }
+  // Budgeted on the paychecks that come every month. Extra checks are windfalls.
+  get income() { return this.payroll.monthlyIncome }
   get billsTotal() { return total(this.data.bills) }
   get spendingTotal() { return total(this.data.spending) }
   get leftover() { return round(this.income - this.billsTotal - this.spendingTotal) }
@@ -38,8 +42,7 @@ export class Ledger extends EventTarget {
   // When we know your paydays and you haven't picked a fixed amount, the plan
   // follows your actual paychecks month by month.
   get followsPaychecks() {
-    const { paycheck, isDated } = this.paySchedule
-    return paycheck > 0 && isDated && (this.data.debtPayment === null || this.data.debtPayment === "")
+    return this.payroll.isDated && (this.data.debtPayment === null || this.data.debtPayment === "")
   }
 
   // What goes to the cards each month. Defaults to everything left over,
@@ -89,20 +92,33 @@ export class Ledger extends EventTarget {
       .map(windfall => ({ name: windfall.name, amount: Number(windfall.amount) || 0, on: parseDate(`${windfall.month}-01`), record: windfall }))
       .filter(windfall => windfall.on && windfall.on >= start && windfall.on < finish)
 
-    const paychecks = this.paySchedule.extraPaychecks(start, months)
-      .map(({ on, count, amount }) => ({ name: count > 1 ? `${count} extra paychecks` : "Extra paycheck", amount, on }))
+    const paychecks = this.payroll.extraPaychecks(start, months)
+      .map(({ on, name, count, amount }) => ({ name: `${name}: ${count > 1 ? `${count} extra paychecks` : "extra paycheck"}`, amount, on }))
 
     return [...windfalls, ...paychecks].sort((a, b) => a.on - b.on)
   }
 
   paychecks(month = new Date()) {
     return new PaycheckPlan({
-      schedule: this.paySchedule,
+      payroll: this.payroll,
       month,
       bills: this.data.bills,
       cards: this.data.cards,
       spendingTotal: this.spendingTotal
     })
+  }
+
+  // Maintenance
+
+  upkeepFor(assetId) { return this.data.upkeep.filter(entry => entry.assetId === assetId).sort(byNewest) }
+  upkeepSummary(assetId, now = new Date()) { return upkeepSummary(this.upkeepFor(assetId), now) }
+
+  // Budget for a thing's upkeep as a spending category, so repairs are saved
+  // for instead of charged.
+  setAsideFor(assetId, amount) {
+    const name = `${this.find("assets", assetId).name} upkeep`
+    const existing = this.data.spending.find(category => category.name === name)
+    this.save("spending", { id: existing?.id, name, amount: Math.round(amount * 100) / 100 })
   }
 
   // Records
@@ -119,16 +135,12 @@ export class Ledger extends EventTarget {
 
   destroy(kind, id) {
     this.data[kind] = this.data[kind].filter(record => record.id !== id)
+    if (kind === "assets") this.data.upkeep = this.data.upkeep.filter(entry => entry.assetId !== id)
     this.#commit()
   }
 
   update(settings) {
     Object.assign(this.data, settings)
-    this.#commit()
-  }
-
-  updatePay(settings) {
-    this.data.pay = { ...this.data.pay, ...settings }
     this.#commit()
   }
 
@@ -139,8 +151,7 @@ export class Ledger extends EventTarget {
   import(json) {
     const { app, version, ...data } = JSON.parse(json)
     if (app !== "payoff") throw new Error("That file isn't a Payoff backup.")
-    this.data = { ...structuredClone(EMPTY), ...data }
-    this.data.pay = { ...EMPTY.pay, ...data.pay }
+    this.data = upgrade(data)
     this.#commit()
   }
 
@@ -159,6 +170,16 @@ export class Ledger extends EventTarget {
     this.storage.setItem(this.key, JSON.stringify(this.data))
     this.dispatchEvent(new Event("change"))
   }
+}
+
+// Fills in anything missing, and carries older data forward. Early versions
+// had a single paycheck ("pay"); it becomes the household's first income.
+function upgrade({ pay, ...data }) {
+  const upgraded = { ...structuredClone(EMPTY), ...data }
+  if (!data.incomes && pay && (Number(pay.paycheck) > 0 || pay.payday || pay.firstDay)) {
+    upgraded.incomes = [{ ...pay, name: "My paycheck", id: crypto.randomUUID() }]
+  }
+  return upgraded
 }
 
 function total(records) { return round(records.reduce((sum, r) => sum + (Number(r.amount) || 0), 0)) }

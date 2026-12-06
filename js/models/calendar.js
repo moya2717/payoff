@@ -48,7 +48,9 @@ export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
       events.push({
         uid: `payday-${stamp(check.payday)}`,
         on: check.payday,
-        summary: `Payday: ${dollars(check.amount)}`,
+        summary: ledger.payroll.schedules.length > 1
+          ? `Payday (${check.sources.map(source => source.name).join(" + ")}): ${dollars(check.amount)}`
+          : `Payday: ${dollars(check.amount)}`,
         description: `This check covers what's due through ${shortDate(addDays(check.until, -1))}:\n${lines.join("\n")}`
       })
     }

@@ -10,8 +10,8 @@ import { minimumCentsFor } from "./payoff_plan.js"
 import { dayInMonth, firstOfMonth, addMonths, daysBetween } from "./pay_schedule.js"
 
 export class PaycheckPlan {
-  constructor({ schedule, month, bills = [], cards = [], spendingTotal = 0 }) {
-    this.schedule = schedule
+  constructor({ payroll, month, bills = [], cards = [], spendingTotal = 0 }) {
+    this.payroll = payroll
     this.month = firstOfMonth(month)
     this.bills = bills
     this.cards = cards.filter(card => Number(card.balance) > 0)
@@ -28,13 +28,13 @@ export class PaycheckPlan {
   get cardMoney() { return round(this.checks.reduce((sum, check) => sum + check.forCards, 0)) }
 
   #checksIn(month) {
-    const paydays = this.schedule.paydaysIn(month)
+    const paydays = this.payroll.paydaysIn(month)
     if (paydays.length === 0) return []
 
-    const after = this.schedule.nextPaydayAfter(paydays.at(-1))
+    const after = this.payroll.nextPaydayAfter(paydays.at(-1).on)
 
-    return paydays.map((payday, i) => {
-      const until = paydays[i + 1] ?? after
+    return paydays.map(({ on: payday, amount, sources }, i) => {
+      const until = paydays[i + 1]?.on ?? after
       const isFirst = i === 0
       const items = [
         ...this.bills.flatMap(bill => this.#dueIn(bill, payday, until, isFirst).map(due => ({ kind: "bill", record: bill, due, amount: Number(bill.amount) || 0 }))),
@@ -45,9 +45,9 @@ export class PaycheckPlan {
       const spending = round(this.spendingTotal * days * 12 / 365)
       const bills = items.filter(item => item.kind === "bill").reduce((sum, item) => sum + item.amount, 0)
       const minimums = items.filter(item => item.kind === "card").reduce((sum, item) => sum + item.amount, 0)
-      const forCards = round(this.schedule.paycheck - bills - spending)
+      const forCards = round(amount - bills - spending)
 
-      return { payday, until, days, amount: this.schedule.paycheck, items, spending, forCards, leftover: round(forCards - minimums) }
+      return { payday, until, days, amount, sources, items, spending, forCards, leftover: round(forCards - minimums) }
     })
   }
 

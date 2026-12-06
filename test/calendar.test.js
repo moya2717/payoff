@@ -10,7 +10,7 @@ class MemoryStorage {
 }
 
 const ledger = new Ledger(new MemoryStorage())
-ledger.updatePay({ frequency: "semimonthly", paycheck: 2500, firstDay: 15, secondDay: 31 })
+ledger.save("incomes", { name: "Me", frequency: "semimonthly", paycheck: 2500, firstDay: 15, secondDay: 31 })
 ledger.save("bills", { name: "Rent, apartment 4B", amount: 1500, dueDay: 1 })
 ledger.save("spending", { name: "Groceries", amount: 500 })
 ledger.save("cards", { name: "Visa", balance: 2000, apr: 24, minimumPayment: 60, dueDay: 22 })

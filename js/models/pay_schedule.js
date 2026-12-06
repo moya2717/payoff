@@ -1,8 +1,10 @@
-// When money arrives. Knows every payday, and which months bring an extra
-// paycheck (a third check when paid every two weeks, a fifth when weekly).
+// When money arrives. A PaySchedule is one person's paycheck; a Payroll is the
+// whole household's, merged into one timeline. Both know every payday, and
+// which months bring an extra paycheck (a third check when paid every two
+// weeks, a fifth when weekly).
 //
-// We budget on the paychecks you get *every* month. The extra ones are a bonus
-// that goes straight to debt, so a tight month never depends on them.
+// We budget on the paychecks that come *every* month. The extra ones are a
+// bonus that goes straight to debt, so a tight month never depends on them.
 
 export const FREQUENCIES = {
   weekly: { name: "Every week", short: "Weekly", perMonth: 4, everyDays: 7 },
@@ -14,7 +16,8 @@ export const FREQUENCIES = {
 const DAY = 24 * 60 * 60 * 1000
 
 export class PaySchedule {
-  constructor({ frequency = "biweekly", paycheck = 0, payday = "", firstDay = null, secondDay = null } = {}) {
+  constructor({ name = "Paycheck", frequency = "biweekly", paycheck = 0, payday = "", firstDay = null, secondDay = null } = {}) {
+    this.name = name
     this.frequency = FREQUENCIES[frequency] ? frequency : "biweekly"
     this.paycheck = Number(paycheck) || 0
     this.payday = parseDate(payday)
@@ -53,7 +56,7 @@ export class PaySchedule {
   extraPaychecks(from = new Date(), months = 12) {
     return Array.from({ length: months }, (_, i) => addMonths(firstOfMonth(from), i)).flatMap(month => {
       const extra = this.paydaysIn(month).length - this.perMonth
-      return extra > 0 && this.paycheck > 0 ? [{ on: month, count: extra, amount: round(extra * this.paycheck) }] : []
+      return extra > 0 && this.paycheck > 0 ? [{ on: month, name: this.name, count: extra, perMonth: this.perMonth, amount: round(extra * this.paycheck) }] : []
     })
   }
 
@@ -75,6 +78,41 @@ export class PaySchedule {
       }
     }
     return days.sort((a, b) => a - b)
+  }
+}
+
+// Everyone's paychecks together. Paydays that land on the same date combine.
+export class Payroll {
+  constructor(schedules = []) {
+    this.schedules = schedules.filter(schedule => schedule.paycheck > 0)
+  }
+
+  get isEmpty() { return this.schedules.length === 0 }
+  get monthlyIncome() { return round(this.schedules.reduce((sum, s) => sum + s.monthlyIncome, 0)) }
+
+  // We can only lay out paychecks once we know when *everyone* gets paid.
+  get isDated() { return !this.isEmpty && this.schedules.every(schedule => schedule.isDated) }
+
+  paydaysIn(month) {
+    const byDate = new Map()
+    for (const schedule of this.schedules) {
+      for (const on of schedule.paydaysIn(month)) {
+        const payday = byDate.get(on.getTime()) ?? { on, amount: 0, sources: [] }
+        payday.amount = round(payday.amount + schedule.paycheck)
+        payday.sources.push({ name: schedule.name, amount: schedule.paycheck })
+        byDate.set(on.getTime(), payday)
+      }
+    }
+    return [...byDate.values()].sort((a, b) => a.on - b.on)
+  }
+
+  nextPaydayAfter(date) {
+    const next = this.schedules.map(schedule => schedule.nextPaydayAfter(date)).filter(Boolean)
+    return next.length ? new Date(Math.min(...next)) : undefined
+  }
+
+  extraPaychecks(from = new Date(), months = 12) {
+    return this.schedules.flatMap(schedule => schedule.extraPaychecks(from, months)).sort((a, b) => a.on - b.on)
   }
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { PaySchedule } from "../js/models/pay_schedule.js"
+import { PaySchedule, Payroll } from "../js/models/pay_schedule.js"
 
 const days = dates => dates.map(d => `${d.getMonth() + 1}/${d.getDate()}`)
 
@@ -53,4 +53,17 @@ test("finds the next payday after a date", () => {
   const schedule = new PaySchedule({ frequency: "semimonthly", firstDay: 1, secondDay: 15 })
 
   assert.deepEqual(days([schedule.nextPaydayAfter(new Date(2027, 0, 15))]), ["2/1"])
+})
+
+test("a payroll adds up everyone and finds the next payday from anyone", () => {
+  const payroll = new Payroll([
+    new PaySchedule({ name: "Me", frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" }),
+    new PaySchedule({ name: "Sam", frequency: "monthly", paycheck: 3000, firstDay: 10 }),
+    new PaySchedule({ name: "Empty", frequency: "monthly", paycheck: 0, firstDay: 1 })
+  ])
+
+  assert.equal(payroll.schedules.length, 2)
+  assert.equal(payroll.monthlyIncome, 7000)
+  assert.deepEqual(payroll.nextPaydayAfter(new Date(2027, 0, 2)), new Date(2027, 0, 10))
+  assert.deepEqual(payroll.extraPaychecks(new Date(2027, 0, 1), 1).map(e => e.name), ["Me"])
 })

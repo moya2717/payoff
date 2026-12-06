@@ -10,7 +10,7 @@ class MemoryStorage {
 
 const ledgerWithMoney = () => {
   const ledger = new Ledger(new MemoryStorage())
-  ledger.updatePay({ frequency: "monthly", paycheck: 4200, firstDay: 1 })
+  ledger.save("incomes", { name: "Me", frequency: "monthly", paycheck: 4200, firstDay: 1 })
   ledger.save("bills", { name: "Rent", amount: 1500, dueDay: 1 })
   ledger.save("bills", { name: "Phone", amount: 85.5, dueDay: 12 })
   ledger.save("spending", { name: "Groceries", amount: 600 })
@@ -36,7 +36,7 @@ test("debt payment defaults to the leftover, but can be set by hand", () => {
 
 test("never plans a negative payment when spending exceeds income", () => {
   const ledger = ledgerWithMoney()
-  ledger.updatePay({ paycheck: 1000 })
+  ledger.save("incomes", { id: ledger.all("incomes")[0].id, paycheck: 1000 })
 
   assert.ok(ledger.leftover < 0)
   assert.equal(ledger.debtPayment, 0)
@@ -87,24 +87,24 @@ test("refuses files that aren't backups", () => {
 
 test("budgets on the paychecks you get every month", () => {
   const ledger = new Ledger(new MemoryStorage())
-  ledger.updatePay({ frequency: "biweekly", paycheck: 2100, payday: "2027-01-01" })
+  ledger.save("incomes", { name: "Me", frequency: "biweekly", paycheck: 2100, payday: "2027-01-01" })
 
   assert.equal(ledger.income, 4200)
 })
 
 test("extra money includes windfalls and extra paychecks in the next year", () => {
   const ledger = new Ledger(new MemoryStorage())
-  ledger.updatePay({ frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })
+  ledger.save("incomes", { name: "Me", frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })
   ledger.save("windfalls", { name: "Tax refund", amount: 2400, month: "2027-03" })
   ledger.save("windfalls", { name: "Old bonus", amount: 500, month: "2026-01" })
 
   const extra = ledger.extraMoney(new Date(2027, 0, 1))
 
   assert.deepEqual(extra.map(e => [e.name, e.amount, e.on.getMonth()]), [
-    ["Extra paycheck", 2000, 0],
+    ["Me: extra paycheck", 2000, 0],
     ["Tax refund", 2400, 2],
-    ["Extra paycheck", 2000, 6],
-    ["Extra paycheck", 2000, 11]
+    ["Me: extra paycheck", 2000, 6],
+    ["Me: extra paycheck", 2000, 11]
   ])
 })
 
@@ -130,17 +130,51 @@ test("plans without new charges when asked", () => {
   assert.ok(ledger.plan().monthsToFreedom > ledger.plan(undefined, { charges: false }).monthsToFreedom)
 })
 
-test("restores older backups without a pay schedule", () => {
+test("restores older backups that have no incomes", () => {
   const ledger = new Ledger(new MemoryStorage())
   ledger.import(JSON.stringify({ app: "payoff", version: 1, cards: [], bills: [] }))
 
-  assert.equal(ledger.data.pay.frequency, "biweekly")
+  assert.deepEqual(ledger.all("incomes"), [])
   assert.deepEqual(ledger.all("windfalls"), [])
+})
+
+test("carries a single paycheck from the earlier version into the income list", () => {
+  const storage = new MemoryStorage()
+  storage.setItem("payoff.ledger", JSON.stringify({ pay: { frequency: "biweekly", paycheck: 2240, payday: "2026-12-04" }, bills: [] }))
+  const ledger = new Ledger(storage)
+
+  const [income] = ledger.all("incomes")
+  assert.equal(income.name, "My paycheck")
+  assert.equal(income.paycheck, 2240)
+  assert.equal(income.payday, "2026-12-04")
+  assert.ok(income.id)
+  assert.equal(ledger.income, 4480)
+  assert.equal("pay" in ledger.data, false)
+})
+
+test("a two-income household adds both paychecks", () => {
+  const ledger = new Ledger(new MemoryStorage())
+  ledger.save("incomes", { name: "Me", frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })
+  ledger.save("incomes", { name: "Sam", frequency: "semimonthly", paycheck: 1800, firstDay: 15, secondDay: 31 })
+
+  assert.equal(ledger.income, 4000 + 3600)
+  assert.equal(ledger.payroll.isDated, true)
+  // Only the biweekly earner gets extra-paycheck months.
+  assert.ok(ledger.extraMoney(new Date(2027, 0, 1)).every(extra => extra.name.startsWith("Me:")))
+})
+
+test("waits to follow paychecks until every income has a payday", () => {
+  const ledger = new Ledger(new MemoryStorage())
+  ledger.save("incomes", { name: "Me", frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })
+  ledger.save("incomes", { name: "Sam", frequency: "biweekly", paycheck: 1800 })
+
+  assert.equal(ledger.followsPaychecks, false)
+  assert.equal(ledger.income, 7600)
 })
 
 test("the plan follows your actual paychecks once paydays are known", () => {
   const ledger = new Ledger(new MemoryStorage())
-  ledger.updatePay({ frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })
+  ledger.save("incomes", { name: "Me", frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })
   ledger.save("bills", { name: "Rent", amount: 1500, dueDay: 1 })
   ledger.save("cards", { name: "Visa", balance: 20000, apr: 20, minimumPayment: 100, dueDay: 20 })
   const jan = new Date(2027, 0, 1)

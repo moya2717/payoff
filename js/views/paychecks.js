@@ -1,17 +1,18 @@
-// How to use each paycheck: what it has to cover before the next payday,
-// and where the leftover goes.
+// How to use each paycheck: what it has to cover before the next payday
+// (anyone's), and where the leftover goes.
 
 import { addMonths, firstOfMonth, startOfDay, addDays } from "../models/pay_schedule.js"
 import { html, money } from "../helpers.js"
 
 export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
-  const schedule = ledger.paySchedule
-  if (!(schedule.paycheck > 0 && schedule.isDated)) return setUp()
+  const payroll = ledger.payroll
+  if (!payroll.isDated) return setUp(ledger)
 
   const month = addMonths(firstOfMonth(new Date()), monthOffset)
   const { checks } = ledger.paychecks(month)
   const focus = ledger.debtTotal > 0 ? ledger.plan().focusIn(monthOffset) : null
-  const extra = checks.length - schedule.perMonth
+  const extras = payroll.extraPaychecks(month, 1)
+  const showNames = payroll.schedules.length > 1
 
   return html`
     <section class="month-nav">
@@ -23,9 +24,9 @@ export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
       <button class="link" data-action="month" data-step="1" aria-label="Next month" ${monthOffset >= 11 ? html`disabled` : ""}>›</button>
     </section>
 
-    ${extra > 0 ? html`<div class="alert good"><strong>${extra === 1 ? "Extra paycheck month!" : `${extra} extra paychecks this month!`}</strong> Your budget runs on ${schedule.perMonth} checks, so the extra money goes to your cards.</div>` : ""}
+    ${extras.map(extra => html`<div class="alert good"><strong>Extra paycheck month!</strong> ${showNames ? `${extra.name} comes` : "You get paid"} ${extra.perMonth + extra.count} times this month. The budget counts ${extra.perMonth}, so the extra ${money(extra.amount)} goes to your cards.</div>`)}
 
-    ${checks.map(check => renderCheck(check, focus))}
+    ${checks.map(check => renderCheck(check, focus, showNames))}
 
     <section>
       <p class="note">Each paycheck pays for everything due from that payday until the day before the next one. That's why a late-month check often covers next month's rent. Leftovers differ from check to check because bills don't land evenly, and your payoff plan follows these exact amounts.</p>
@@ -34,7 +35,7 @@ export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   `
 }
 
-function renderCheck(check, focus) {
+function renderCheck(check, focus, showNames) {
   const past = check.until <= startOfDay(new Date())
   const lastDay = addDays(check.until, -1)
 
@@ -43,6 +44,7 @@ function renderCheck(check, focus) {
       <div class="check-head">
         <div>
           <strong>${weekdayDate(check.payday)}</strong>
+          ${showNames ? html`<small class="who">${check.sources.map(source => source.name).join(" + ")}</small>` : ""}
           <small>Covers ${shortDate(check.payday)} – ${shortDate(lastDay)}</small>
         </div>
         <span class="amount">${money(check.amount)}</span>
@@ -84,13 +86,17 @@ function renderCheck(check, focus) {
   `
 }
 
-function setUp() {
+function setUp(ledger) {
+  const undated = ledger.payroll.schedules.filter(schedule => !schedule.isDated).map(schedule => schedule.name)
+
   return html`
     <section class="empty">
       <div class="emoji">💵</div>
-      <h2>When do you get paid?</h2>
-      <p>Add your paycheck and payday, and Payoff will show exactly which bills each check covers and how much is left for your cards.</p>
-      <button class="primary wide" data-action="tab" data-tab="budget">Set up paychecks</button>
+      <h2>When does everyone get paid?</h2>
+      <p>${undated.length
+        ? `Add a payday for ${undated.join(" and ")} on the Budget tab, so Payoff can line up every check.`
+        : "Add each paycheck in your household with its payday, and Payoff will show exactly which bills each check covers and how much is left for your cards."}</p>
+      <button class="primary wide" data-action="tab" data-tab="budget">Set up income</button>
     </section>
   `
 }

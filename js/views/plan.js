@@ -69,7 +69,7 @@ function alerts(plan, ledger) {
   const messages = []
 
   if (ledger.income <= 0 && ledger.data.debtPayment === null) {
-    messages.push(html`<div class="alert"><strong>Add your paychecks.</strong> Until then, this plan assumes you pay only the minimums. <a href="#budget" data-action="tab" data-tab="budget">Set up your budget →</a></div>`)
+    messages.push(html`<div class="alert"><strong>Add your income.</strong> Until then, this plan assumes you pay only the minimums. <a href="#budget" data-action="tab" data-tab="budget">Set up your budget →</a></div>`)
   } else if (ledger.leftover < 0) {
     messages.push(html`<div class="alert bad"><strong>You're ${money(-ledger.leftover)} short each month.</strong> Your bills and spending add up to more than your income.</div>`)
   }
@@ -194,7 +194,7 @@ function monthlyAmount(ledger, plan) {
           <span>Put toward cards</span>
           <input data-setting="debtPayment" inputmode="decimal" value="${chosen ?? ""}" placeholder="${Math.max(0, ledger.leftover).toFixed(2)}" autocomplete="off">
         </label>
-        <small class="note">${ledger.paySchedule.isDated && ledger.paySchedule.paycheck > 0
+        <small class="note">${ledger.payroll.isDated
           ? html`Leave blank to follow your paychecks: this month they leave <strong>${money(plan.monthlyPayment)}</strong> for cards. It changes month to month as bills land. `
           : "Leave blank to use everything left over. "}Your minimums total ${money(plan.minimumsTotal / 100)}.</small>
       </div>

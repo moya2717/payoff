@@ -1,15 +1,15 @@
-// Money in and money out: paychecks, fixed bills, everyday spending, and
-// one-time windfalls.
+// Money in and money out: the household's paychecks, fixed bills, everyday
+// spending, and one-time windfalls.
 
-import { FREQUENCIES } from "../models/pay_schedule.js"
-import { html, money, ordinal, monthYear, showDate } from "../helpers.js"
+import { PaySchedule, addDays } from "../models/pay_schedule.js"
+import { html, money, ordinal, monthYear } from "../helpers.js"
 
 export function renderBudget(ledger) {
   const bills = [...ledger.all("bills")].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99))
   const spending = [...ledger.all("spending")].sort((a, b) => b.amount - a.amount)
 
   return html`
-    ${payPanel(ledger)}
+    ${incomesSection(ledger)}
 
     <section>
       <h3>Bills <span class="total">${money(ledger.billsTotal)}</span></h3>
@@ -50,53 +50,34 @@ export function renderBudget(ledger) {
   `
 }
 
-function payPanel(ledger) {
-  const pay = ledger.data.pay
-  const schedule = ledger.paySchedule
-  const [first, second] = [pay.firstDay ?? "", pay.secondDay ?? ""]
-
-  let when
-  if (schedule.byInterval) {
-    when = html`
-      <label class="field">
-        <span>A recent payday</span>
-        <input data-setting="pay.payday" data-format="date" inputmode="numeric" placeholder="MM/DD/YYYY" value="${showDate(pay.payday)}" autocomplete="off">
-        <small>Any past or upcoming payday, like 12/04/2026. We count every ${schedule.rule.everyDays === 7 ? "week" : "two weeks"} from it.</small>
-      </label>`
-  } else if (schedule.frequency === "semimonthly") {
-    when = html`
-      <div class="pair">
-        <label class="field"><span>First payday</span><input data-setting="pay.firstDay" data-type="number" inputmode="numeric" placeholder="15" value="${first}"></label>
-        <label class="field"><span>Second payday</span><input data-setting="pay.secondDay" data-type="number" inputmode="numeric" placeholder="31" value="${second}"></label>
-      </div>
-      <small class="note">Day of the month. Use 31 for "the last day."</small>`
-  } else {
-    when = html`
-      <label class="field"><span>Payday (day of month)</span><input data-setting="pay.firstDay" data-type="number" inputmode="numeric" placeholder="1" value="${first}"></label>`
-  }
+function incomesSection(ledger) {
+  const schedules = ledger.all("incomes").map(income => ({ income, schedule: new PaySchedule(income) }))
 
   return html`
     <section>
-      <h3>Paychecks</h3>
-      <div class="card-panel fields">
-        <div class="field">
-          <span>How often you're paid</span>
-          <div class="segmented compact" role="radiogroup" aria-label="How often you're paid">
-            ${Object.entries(FREQUENCIES).map(([key, { short }]) => html`<button type="button" role="radio" aria-checked="${key === schedule.frequency}" data-action="pay-frequency" data-frequency="${key}">${short}</button>`)}
-          </div>
-        </div>
-        <label class="field">
-          <span>Take-home pay per check</span>
-          <input data-setting="pay.paycheck" data-type="number" inputmode="decimal" value="${pay.paycheck || ""}" placeholder="0.00" autocomplete="off">
-          <small>After taxes and deductions: what actually lands in your account.</small>
-        </label>
-        ${when}
-        ${schedule.paycheck > 0 ? html`
-          <p class="note">You budget on <strong>${schedule.perMonth} check${schedule.perMonth > 1 ? "s" : ""} a month (${money(ledger.income)})</strong>.${
-            schedule.byInterval ? " In months with an extra paycheck, the whole extra check goes to your cards." : ""}</p>` : ""}
-      </div>
+      <h3>Income <span class="total">${money(ledger.income)}/mo</span></h3>
+      <ul class="list">
+        ${schedules.length ? schedules.map(({ income, schedule }) => html`
+          <li class="row" data-action="edit" data-kind="incomes" data-id="${income.id}">
+            <div>
+              <strong>${income.name}</strong>
+              <small>${money(schedule.paycheck)} ${schedule.rule.name.toLowerCase()}${when(schedule)}</small>
+            </div>
+            <span class="amount">${money(schedule.monthlyIncome)}</span>
+          </li>
+        `) : html`<li class="row muted">Add a paycheck for each person or job in your household.</li>`}
+      </ul>
+      <button class="secondary wide" data-action="new" data-kind="incomes">Add income</button>
+      ${ledger.income > 0 ? html`
+        <p class="note">Monthly amounts count only the paychecks that come every month. Extra paychecks (from anyone paid weekly or every 2 weeks) go straight to your cards.</p>` : ""}
     </section>
   `
+}
+
+function when(schedule) {
+  if (!schedule.isDated) return html` · <span class="promo">payday not set</span>`
+  if (schedule.byInterval) return ` · next ${schedule.nextPaydayAfter(addDays(new Date(), -1)).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+  return ` · on the ${schedule.days.map(day => day >= 31 ? "last day" : ordinal(day)).join(" & ")}`
 }
 
 function windfallsSection(ledger) {

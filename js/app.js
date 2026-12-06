@@ -9,15 +9,17 @@ import { renderPaychecks } from "./views/paychecks.js"
 import { renderCards } from "./views/cards.js"
 import { renderBudget } from "./views/budget.js"
 import { renderMore } from "./views/more.js"
+import { renderMaintenance } from "./views/maintenance.js"
 import { renderForm, readForm } from "./forms.js"
-import { parseNumber, typeDate, parseTypedDate } from "./helpers.js"
+import { parseNumber, typeDate } from "./helpers.js"
 
 const TABS = {
   plan: { title: "Payoff Plan", render: renderPlan },
   paychecks: { title: "Paychecks", render: renderPaychecks },
   cards: { title: "Credit Cards", render: renderCards },
   budget: { title: "Budget", render: renderBudget },
-  more: { title: "More", render: renderMore }
+  maintenance: { title: "Maintenance", render: renderMaintenance },
+  more: { title: "Settings", render: renderMore }
 }
 
 const ledger = new Ledger()
@@ -25,8 +27,9 @@ const main = document.querySelector("main")
 const title = document.querySelector("header h1")
 const dialog = document.querySelector("dialog")
 
-// Screen state that isn't worth saving: which month the Paychecks tab shows.
-const view = { monthOffset: 0 }
+// Screen state that isn't worth saving: which month the Paychecks tab shows,
+// and which thing's maintenance log is open.
+const view = { monthOffset: 0, assetId: null }
 
 function currentTab() {
   const tab = location.hash.slice(1)
@@ -41,24 +44,48 @@ function render() {
 }
 
 function showTab(tab) {
+  view.assetId = null
   if (location.hash !== `#${tab}`) history.replaceState(null, "", `#${tab}`)
   render()
   window.scrollTo(0, 0)
 }
 
-function openForm(kind, id) {
-  dialog.innerHTML = renderForm(kind, id ? ledger.find(kind, id) : {})
+function openForm(kind, id, defaults = {}) {
+  dialog.innerHTML = renderForm(kind, id ? ledger.find(kind, id) : defaults)
   dialog.showModal()
   if (!id) dialog.querySelector("input:not([type=hidden])").focus()
 }
 
 const actions = {
   tab: ({ tab }) => showTab(tab),
-  new: ({ kind }) => openForm(kind),
+  new: ({ kind, assetId }) => openForm(kind, null, assetId ? { assetId, date: today() } : {}),
   edit: ({ kind, id }) => openForm(kind, id),
   "close-dialog": () => dialog.close(),
   strategy: ({ strategy }) => ledger.update({ strategy }),
-  "pay-frequency": ({ frequency }) => ledger.updatePay({ frequency }),
+
+  // A tap-button choice in a form; shows the fields that go with it.
+  choose(_, button) {
+    const field = button.closest(".field")
+    const input = field.querySelector("input[type=hidden]")
+    input.value = button.dataset.value
+    field.querySelectorAll("[role=radio]").forEach(radio => radio.setAttribute("aria-checked", radio === button))
+    button.form.querySelectorAll(`[data-show-when="${input.name}"]`).forEach(dependent => {
+      dependent.hidden = !dependent.dataset.showValues.split(" ").includes(input.value)
+    })
+  },
+
+  asset({ id }) {
+    view.assetId = id
+    render()
+    window.scrollTo(0, 0)
+  },
+
+  assets() {
+    view.assetId = null
+    render()
+  },
+
+  "set-aside": ({ id, amount }) => ledger.setAsideFor(id, Number(amount)),
 
   month({ step }) {
     view.monthOffset += Number(step)
@@ -70,7 +97,8 @@ const actions = {
   },
 
   destroy({ kind, id }) {
-    if (!confirm(`Delete "${ledger.find(kind, id).name}"?`)) return
+    const count = kind === "assets" ? ledger.upkeepFor(id).length : 0
+    if (!confirm(`Delete "${ledger.find(kind, id).name}"${count ? ` and its ${count} maintenance ${count === 1 ? "entry" : "entries"}` : ""}?`)) return
     ledger.destroy(kind, id)
     dialog.close()
   },
@@ -83,6 +111,11 @@ const actions = {
     const name = `payoff-backup-${new Date().toISOString().slice(0, 10)}.json`
     share(new File([ledger.export()], name, { type: "application/json" }))
   }
+}
+
+function today() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
 }
 
 // On iPhone this opens the share sheet (Save to Files, AirDrop, Mail…).
@@ -101,7 +134,7 @@ document.addEventListener("click", event => {
   const target = event.target.closest("[data-action]")
   if (!target || target.type === "file") return
   event.preventDefault()
-  actions[target.dataset.action]?.(target.dataset)
+  actions[target.dataset.action]?.(target.dataset, target)
 })
 
 dialog.addEventListener("submit", event => {
@@ -155,25 +188,16 @@ document.addEventListener("focusin", event => {
 dialog.addEventListener("keydown", event => {
   if (event.key !== "Enter" || !event.target.matches("input")) return
   event.preventDefault()
-  const inputs = [...dialog.querySelectorAll("input:not([type=hidden])")]
+  const inputs = [...dialog.querySelectorAll("input:not([type=hidden])")].filter(input => !input.closest("[hidden]"))
   const next = inputs[inputs.indexOf(event.target) + 1]
   next ? next.focus() : dialog.querySelector("form").requestSubmit()
 })
 
 // Settings save when you finish editing. Blank means "use the default".
-// "pay.paycheck" saves into the pay schedule.
 function saveSetting(input) {
-  const { setting, type, format } = input.dataset
-  let value = type === "number" || setting === "debtPayment" ? parseNumber(input.value) : input.value
-
-  if (format === "date") {
-    value = input.value.trim() ? parseTypedDate(input.value) : ""
-    input.classList.toggle("invalid", value === null)
-    if (value === null) return
-  }
-
-  if (setting.startsWith("pay.")) ledger.updatePay({ [setting.slice(4)]: value })
-  else ledger.update({ [setting]: value })
+  const { setting, type } = input.dataset
+  const value = type === "number" || setting === "debtPayment" ? parseNumber(input.value) : input.value
+  ledger.update({ [setting]: value })
 }
 
 async function restore(input) {

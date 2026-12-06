@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { PaySchedule } from "../js/models/pay_schedule.js"
+import { PaySchedule, Payroll } from "../js/models/pay_schedule.js"
 import { PaycheckPlan } from "../js/models/paycheck_plan.js"
 
 const bills = [
@@ -15,8 +15,8 @@ const cards = [
 const names = check => check.items.map(item => item.record.id)
 
 test("each check pays what's due before the next payday", () => {
-  const schedule = new PaySchedule({ frequency: "semimonthly", paycheck: 2000, firstDay: 15, secondDay: 31 })
-  const [mid, end] = new PaycheckPlan({ schedule, month: new Date(2026, 11, 1), bills, cards, spendingTotal: 730 }).checks
+  const payroll = new Payroll([new PaySchedule({ frequency: "semimonthly", paycheck: 2000, firstDay: 15, secondDay: 31 })])
+  const [mid, end] = new PaycheckPlan({ payroll, month: new Date(2026, 11, 1), bills, cards, spendingTotal: 730 }).checks
 
   assert.deepEqual(names(mid), ["phone", "visa", "gym"])
   assert.equal(mid.days, 16)
@@ -30,8 +30,8 @@ test("each check pays what's due before the next payday", () => {
 })
 
 test("a late-month check covers next month's rent when the next payday comes after it", () => {
-  const schedule = new PaySchedule({ frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })
-  const [first, middle, third] = new PaycheckPlan({ schedule, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 730 }).checks
+  const payroll = new Payroll([new PaySchedule({ frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })])
+  const [first, middle, third] = new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 730 }).checks
 
   assert.deepEqual(names(first), ["rent", "gym"])
   assert.deepEqual(names(middle), ["phone", "visa"])
@@ -41,19 +41,19 @@ test("a late-month check covers next month's rent when the next payday comes aft
 })
 
 test("no checks until paydays are known", () => {
-  const schedule = new PaySchedule({ frequency: "biweekly", paycheck: 2000 })
+  const payroll = new Payroll([new PaySchedule({ frequency: "biweekly", paycheck: 2000 })])
 
-  assert.ok(new PaycheckPlan({ schedule, month: new Date(2027, 0, 1), bills, cards }).isEmpty)
+  assert.ok(new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills, cards }).isEmpty)
 })
 
 test("a check holds back money when a check coming up will be short", () => {
-  const schedule = new PaySchedule({ frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })
-  const plan = new PaycheckPlan({ schedule, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 730 })
+  const payroll = new Payroll([new PaySchedule({ frequency: "biweekly", paycheck: 2000, payday: "2027-01-01" })])
+  const plan = new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 730 })
   const [first, middle, third] = plan.checks
 
   // Jan 29 pays February's rent: 2000 - 1500 - 336 spending = 164, so it's fine,
   // but raise the rent and it comes up short.
-  const tight = new PaycheckPlan({ schedule, month: new Date(2027, 0, 1), bills: [{ ...bills[0], amount: 1800 }, ...bills.slice(1)], cards, spendingTotal: 730 })
+  const tight = new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills: [{ ...bills[0], amount: 1800 }, ...bills.slice(1)], cards, spendingTotal: 730 })
   const [, tightMiddle, tightThird] = tight.checks
 
   assert.equal(third.hold, 0)
@@ -65,8 +65,33 @@ test("a check holds back money when a check coming up will be short", () => {
 })
 
 test("what's left for cards counts every check in the month", () => {
-  const schedule = new PaySchedule({ frequency: "semimonthly", paycheck: 2000, firstDay: 15, secondDay: 31 })
-  const plan = new PaycheckPlan({ schedule, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 0 })
+  const payroll = new Payroll([new PaySchedule({ frequency: "semimonthly", paycheck: 2000, firstDay: 15, secondDay: 31 })])
+  const plan = new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 0 })
 
   assert.equal(plan.cardMoney, 4000 - 1500 - 80 - 30)
+})
+
+test("two incomes merge into one timeline; same-day paydays combine", () => {
+  const payroll = new Payroll([
+    new PaySchedule({ name: "Me", frequency: "semimonthly", paycheck: 2000, firstDay: 1, secondDay: 15 }),
+    new PaySchedule({ name: "Sam", frequency: "monthly", paycheck: 1500, firstDay: 15 })
+  ])
+  const checks = new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 0 }).checks
+
+  assert.equal(checks.length, 2)
+  assert.deepEqual(checks[1].sources.map(s => s.name), ["Me", "Sam"])
+  assert.equal(checks[1].amount, 3500)
+  assert.deepEqual(names(checks[0]), ["rent", "gym"])
+  assert.deepEqual(names(checks[1]), ["phone", "visa"])
+})
+
+test("each check covers bills until anyone's next payday", () => {
+  const payroll = new Payroll([
+    new PaySchedule({ name: "Me", frequency: "monthly", paycheck: 3000, firstDay: 1 }),
+    new PaySchedule({ name: "Sam", frequency: "monthly", paycheck: 1000, firstDay: 18 })
+  ])
+  const [mine, sams] = new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills, cards, spendingTotal: 0 }).checks
+
+  assert.deepEqual(mine.until, new Date(2027, 0, 18))
+  assert.deepEqual(names(sams), ["phone", "visa"])
 })
