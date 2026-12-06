@@ -22,6 +22,12 @@ Your data never leaves your phone.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
 - **New charges**: enter what you still put on each card, and see what it costs you.
+- **Multiple incomes**: add a paycheck for each earner or job, each with its own
+  schedule. Paydays merge into one household timeline.
+- **Maintenance log**: track what your car, home, or anything else costs to keep
+  running. See totals by year, and add the monthly average to your spending
+  budget so repairs are saved for instead of charged.
+- **Nicknames**: name every income, bill, card, and expense however you like.
 - **Calendar reminders**: export 12 months of paydays, bill due dates, and card
   payments (with the plan's exact amounts) to the iPhone Calendar, with alerts.
 - **Avalanche or Snowball**: highest APR first (cheapest) or smallest balance
@@ -85,6 +91,7 @@ one-person framework"):
   - `js/models/pay_schedule.js`: every payday, and which months get extra checks.
   - `js/models/paycheck_plan.js`: what each paycheck covers and where the rest goes.
   - `js/models/calendar.js`: the .ics calendar export.
+  - `js/models/upkeep.js`: maintenance totals for the things you own.
 - **Views are just functions** that turn the ledger into HTML (`js/views/`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
