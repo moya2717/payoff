@@ -1,4 +1,4 @@
-// One <dialog>, eight kinds of records. Each kind is described by its fields;
+// One <dialog>, eight kinds of records, plus checking off a payment and the monthly check-in. Each kind is described by its fields;
 // the form is built from that description, so adding a field is one line.
 //
 // Everything is typed on the number pad or tapped. No wheels, no pickers:
@@ -87,6 +87,20 @@ export const FORMS = {
     ]
   },
 
+  // Checking something off on the Paychecks tab, with the real amount and date.
+  payment: {
+    noun: "payment",
+    fields: [
+      { name: "key", type: "hidden" },
+      { name: "type", type: "hidden" },
+      { name: "refId", type: "hidden" },
+      { name: "name", type: "hidden" },
+      { name: "check", type: "hidden" },
+      { name: "amount", label: "Amount paid", ...money, required: true },
+      { name: "on", label: "Date", type: "date", required: true }
+    ]
+  },
+
   cards: {
     noun: "credit card",
     fields: [
@@ -95,8 +109,11 @@ export const FORMS = {
       { name: "apr", label: "APR (%)", ...rate, required: true, hint: "The purchase APR on your statement." },
       { name: "minimumPayment", label: "Minimum payment", ...money, hint: "Leave blank to estimate (1% + interest, at least $25)." },
       { name: "dueDay", label: "Due day of month", ...day },
+      { name: "lastPaymentAmount", label: "Last payment", ...money, hint: "What you paid most recently. Checking off a payment on the Paychecks tab fills this in for you." },
+      { name: "lastPaymentOn", label: "Last payment date", type: "date", hint: "With the due day, this tells Payoff whether you're paid up, and what to pay if one was missed." },
       { name: "monthlyCharges", label: "New charges per month", ...money, hint: "Spending you'll keep putting on this card that isn't already in your Budget tab. It's added to the balance every month." },
       { name: "creditLimit", label: "Credit limit", ...money, hint: "Optional. Shows how much of your limit you're using." },
+      { name: "lateFee", label: "Late fee", ...money, placeholder: "30.00", hint: "Optional. On your statement. Most cards charge about $30 the first time." },
       { name: "promoApr", label: "Promo APR (%)", ...rate, hint: "Optional. A 0% balance transfer, for example." },
       { name: "promoEndsOn", label: "Promo ends on", type: "date" }
     ]
@@ -124,6 +141,96 @@ export function renderForm(kind, record = {}) {
       ${editing ? html`<button type="button" class="danger wide" data-action="destroy" data-kind="${kind}" data-id="${record.id}">Delete ${noun}</button>` : ""}
     </form>
   `
+}
+
+const EFFECTS = {
+  paycheck: "Adds it to checking.",
+  bill: "Takes it out of checking.",
+  card: "Takes it out of checking and lowers the card's balance.",
+  pastdue: "Takes it out of checking and lowers the card's balance. Your card counts as caught up.",
+  extra: "Takes it out of checking and lowers the card's balance.",
+  savings: "Moves it from checking to savings."
+}
+
+export function renderPaymentForm(step, { tracksChecking = false, today }) {
+  const received = step.type === "paycheck"
+  const fields = FORMS.payment.fields.map(field => field.name === "amount" && received ? { ...field, label: "Amount received" } : field)
+  const record = { ...step, refId: step.refId ?? "", amount: step.payment?.amount ?? step.amount, on: step.payment?.on ?? today }
+  const editKind = { bill: "bills", card: "cards", pastdue: "cards" }[step.type]
+
+  return html`
+    <form method="dialog" data-kind="payment" novalidate>
+      <header>
+        <button type="button" class="link" data-action="close-dialog">Cancel</button>
+        <h2>${step.name}</h2>
+        <button type="submit" class="link strong">${received ? "Received" : "Paid"}</button>
+      </header>
+
+      <input type="hidden" name="id" value="">
+
+      <div class="fields">
+        ${fields.map((field, i) => renderField(field, record, fields, i === fields.length - 1))}
+      </div>
+
+      <p class="note">${tracksChecking ? EFFECTS[step.type] : ["card", "extra", "pastdue"].includes(step.type) ? "Lowers the card's balance. Add your checking balance and Payoff will track it too." : "Add your checking balance, and Payoff keeps it up to date as you check things off."}</p>
+
+      ${step.payment ? html`<button type="button" class="danger wide" data-action="undo-payment" data-key="${step.key}">${received ? "Not received yet" : "Not paid yet"}</button>` : ""}
+      ${editKind ? html`<button type="button" class="secondary wide" data-action="edit" data-kind="${editKind}" data-id="${step.refId}">Edit ${step.type === "bill" ? "bill" : "card"} details</button>` : ""}
+    </form>
+  `
+}
+
+// Once a month (or whenever): every card's balance, checking, and savings on one screen.
+export function renderCheckIn(cards, accounts) {
+  const fields = [
+    ...cards.map(card => ({ name: `card:${card.id}`, label: card.name, ...money, required: true })),
+    { name: "checking", label: "Checking", ...money, hint: "Leave blank if you'd rather not track it." },
+    { name: "savings", label: "Savings", ...money }
+  ]
+  const record = {
+    ...Object.fromEntries(cards.map(card => [`card:${card.id}`, card.balance])),
+    checking: accounts.checking,
+    savings: accounts.savings
+  }
+
+  return html`
+    <form method="dialog" data-kind="checkin" novalidate>
+      <header>
+        <button type="button" class="link" data-action="close-dialog">Cancel</button>
+        <h2>Check-in</h2>
+        <button type="submit" class="link strong">Save</button>
+      </header>
+
+      <p class="note">Type each balance from your banking app or statement. Payments you check off keep these current between check-ins.</p>
+
+      <div class="fields">
+        ${cards.length ? html`<h3>Credit cards</h3>` : ""}
+        ${fields.map((field, i) => html`${field.name === "checking" ? html`<h3>Bank accounts</h3>` : ""}${renderField(field, record, fields, i === fields.length - 1)}`)}
+      </div>
+    </form>
+  `
+}
+
+export function readCheckIn(form) {
+  const balances = {}
+  const accounts = {}
+
+  for (const input of form.querySelectorAll("input[name]")) {
+    const raw = input.value.trim()
+    const number = parseNumber(raw)
+    const label = input.closest(".field").querySelector("span").textContent
+    if (raw && number === null) return { error: `${label} should be a number.` }
+
+    if (input.name.startsWith("card:")) {
+      if (number === null) return { error: `${label}'s balance is required.` }
+      if (number < 0) return { error: `${label}'s balance can't be negative.` }
+      balances[input.name.slice(5)] = number
+    } else {
+      accounts[input.name] = number
+    }
+  }
+
+  return { balances, accounts }
 }
 
 function renderField(field, record, fields, isLast) {

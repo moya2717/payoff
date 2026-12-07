@@ -31,7 +31,9 @@ export const STRATEGIES = {
 const MAX_MONTHS = 600
 
 export class PayoffPlan {
-  constructor({ cards, monthlyPayment, strategy = "avalanche", startOn = new Date(), rollover = true, extras = [], charges = true }) {
+  // paidNow and minimumsPaid are what you've already paid toward cards this
+  // month. Balances already reflect it, so the first month only plans the rest.
+  constructor({ cards, monthlyPayment, strategy = "avalanche", startOn = new Date(), rollover = true, extras = [], charges = true, paidNow = 0, minimumsPaid = [], pastDue = {} }) {
     this.cards = cards.filter(card => toCents(card.balance) > 0)
     this.strategy = STRATEGIES[strategy] ? strategy : "avalanche"
     this.startOn = firstOfMonth(startOn)
@@ -42,6 +44,11 @@ export class PayoffPlan {
     // A fixed amount, or a function of the month (when it follows your paychecks).
     this.paymentFor = typeof monthlyPayment === "function" ? monthlyPayment : () => monthlyPayment
     this.minimumsTotal = sum(this.cards.map(minimumCentsFor))
+    this.paidNowCents = toCents(paidNow)
+    this.minimumsPaid = new Set(minimumsPaid)
+    // A missed payment (plus its late fee) gets paid first, on top of the minimum.
+    this.pastDueCents = new Map(Object.entries(pastDue).map(([id, dollars]) => [id, toCents(dollars)]))
+    this.minimumsDueNow = sum(this.cards.filter(card => !this.minimumsPaid.has(card.id)).map(minimumCentsFor)) + sum([...this.pastDueCents.values()])
     this.requestedCents = toCents(this.paymentFor(0))
     this.shortfall = Math.max(0, this.minimumsTotal - this.requestedCents) / 100
     this.budgetCents = this.#budgetFor(0)
@@ -50,8 +57,19 @@ export class PayoffPlan {
   }
 
   get monthlyPayment() { return this.budgetCents / 100 }
+  get paidNow() { return this.paidNowCents / 100 }
+  // This month's full budget for cards, counting what's already been paid.
+  get budgetThisMonth() { return Math.max(this.requestedCents, this.minimumsTotal) / 100 }
   get monthsToFreedom() { return this.months.length }
   get debtFreeOn() { return this.paysOff ? addMonths(this.startOn, this.months.length - 1) : null }
+  // Months to freedom, counting the last month as a fraction: how much of that
+  // month's money it actually takes. Small payments move this even when they
+  // don't change the month you're debt-free.
+  get exactMonths() {
+    const last = this.months.at(-1)
+    if (!this.paysOff || !last) return this.paysOff ? 0 : Infinity
+    return this.months.length - 1 + (last.availableCents > 0 ? Math.min(1, last.paidCents / last.availableCents) : 1)
+  }
   get totalInterest() { return sum(this.months.map(m => m.interestCents)) / 100 }
   get totalPaid() { return sum(this.months.map(m => m.paidCents)) / 100 }
   get thisMonth() { return this.months[0]?.payments ?? [] }
@@ -62,6 +80,12 @@ export class PayoffPlan {
     const payments = this.months[monthIndex]?.payments ?? []
     const extra = ({ card, amount }) => amount - minimumCentsFor(card) / 100
     return payments.filter(p => extra(p) > 0.005).sort((a, b) => extra(b) - extra(a))[0]?.card ?? null
+  }
+
+  // The next card in line for extra money, even in a month with none to give.
+  get topPriority() {
+    const ranked = this.cards.map(card => ({ card, cents: toCents(card.balance), rate: rateOn(card, this.startOn) }))
+    return ranked.sort(STRATEGIES[this.strategy].compare)[0]?.card ?? null
   }
 
   payoffMonthFor(cardId) { return this.payoffs.get(cardId) }
@@ -81,6 +105,7 @@ export class PayoffPlan {
 
   // Never less than the minimums: those get paid no matter what.
   #budgetFor(index) {
+    if (index === 0) return Math.max(toCents(this.paymentFor(0)) - this.paidNowCents, this.minimumsDueNow)
     return Math.max(toCents(this.paymentFor(index)), this.minimumsTotal)
   }
 
@@ -113,7 +138,11 @@ export class PayoffPlan {
       }
 
       let pot = this.rollover ? this.#budgetFor(index) + (this.extras.get(index) ?? 0) : Infinity
-      for (const account of open) pot -= pay(account, account.minimumCents)
+      const availableCents = pot
+      for (const account of open) {
+        if (index > 0 || !this.minimumsPaid.has(account.card.id)) pot -= pay(account, account.minimumCents)
+        if (index === 0 && this.pastDueCents.has(account.card.id)) pot -= pay(account, this.pastDueCents.get(account.card.id))
+      }
 
       if (this.rollover) {
         for (const account of [...open].sort(STRATEGIES[this.strategy].compare)) {
@@ -142,6 +171,7 @@ export class PayoffPlan {
         payments: open.map(a => ({ card: a.card, amount: (paid.get(a.card.id) ?? 0) / 100, rate: a.rate })),
         paidCents: sum([...paid.values()]),
         interestCents,
+        availableCents,
         remainingCents: sum(accounts.map(a => a.cents))
       })
 

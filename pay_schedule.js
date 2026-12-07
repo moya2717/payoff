@@ -133,6 +133,11 @@ export function firstOfMonth(date) { return new Date(date.getFullYear(), date.ge
 export function addMonths(date, months) { return new Date(date.getFullYear(), date.getMonth() + months, 1) }
 export function addDays(date, days) { return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days) }
 export function startOfDay(date) { return new Date(date.getFullYear(), date.getMonth(), date.getDate()) }
+// A date as "2027-01-15", in local time.
+export function isoDate(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
+
 export function daysBetween(a, b) { return Math.round((startOfDay(b) - startOfDay(a)) / DAY) }
 
 function round(dollars) { return Math.round(dollars * 100) / 100 }

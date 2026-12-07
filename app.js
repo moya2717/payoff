@@ -11,8 +11,10 @@ import { renderBudget } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
 import { renderSavingsWhatIf } from "./budget.js"
-import { renderForm, readForm } from "./forms.js"
-import { parseNumber, typeDate } from "./helpers.js"
+import { renderForm, readForm, renderPaymentForm, renderCheckIn, readCheckIn } from "./forms.js"
+import { parseNumber, typeDate, money } from "./helpers.js"
+import { renderRecap } from "./trophies.js"
+import { monthKey } from "./wins.js"
 
 const TABS = {
   plan: { title: "Payoff Plan", render: renderPlan },
@@ -62,6 +64,36 @@ const actions = {
   new: ({ kind, assetId }) => openForm(kind, null, assetId ? { assetId, date: today() } : {}),
   edit: ({ kind, id }) => openForm(kind, id),
   "close-dialog": () => dialog.close(),
+
+  // Checking things off on the Paychecks tab.
+  "toggle-paid"(data) {
+    const step = stepFrom(data)
+    if (ledger.payment(step.key)) ledger.undo(step.key)
+    else ledger.markDone({ ...step, on: step.type === "paycheck" ? earlier(step.check, today()) : today() })
+  },
+
+  pay(data) {
+    const step = stepFrom(data)
+    dialog.innerHTML = renderPaymentForm({ ...step, payment: ledger.payment(step.key) }, { tracksChecking: ledger.tracks("checking"), today: today() })
+    dialog.showModal()
+  },
+
+  "undo-payment"({ key }) {
+    ledger.undo(key)
+    dialog.close()
+  },
+
+  recap({ month = monthKey(new Date()) }) {
+    dialog.innerHTML = renderRecap(ledger.recap(month), { isCurrent: month === monthKey(new Date()) })
+    dialog.showModal()
+    if (month === ledger.recapReady?.month) ledger.update({ recapSeen: month })
+  },
+
+  "check-in"() {
+    dialog.innerHTML = renderCheckIn(ledger.all("cards"), ledger.data.accounts)
+    dialog.showModal()
+  },
+
   strategy: ({ strategy }) => ledger.update({ strategy }),
 
   // A tap-button choice in a form; shows the fields that go with it.
@@ -114,6 +146,12 @@ const actions = {
   }
 }
 
+function stepFrom({ key, type, ref, name, amount, check }) {
+  return { key, type, refId: ref || null, name, amount: Number(amount), check }
+}
+
+function earlier(a, b) { return a < b ? a : b }
+
 function today() {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
@@ -141,7 +179,8 @@ document.addEventListener("click", event => {
 dialog.addEventListener("submit", event => {
   event.preventDefault()
   const form = event.target
-  const { record, error } = readForm(form)
+  const { kind } = form.dataset
+  const { record, error, ...checkIn } = kind === "checkin" ? readCheckIn(form) : readForm(form)
 
   if (error) {
     form.querySelector(".error")?.remove()
@@ -150,7 +189,9 @@ dialog.addEventListener("submit", event => {
     return
   }
 
-  ledger.save(form.dataset.kind, record)
+  if (kind === "payment") ledger.markDone({ ...record, refId: record.refId || null })
+  else if (kind === "checkin") ledger.checkIn(checkIn)
+  else ledger.save(kind, record)
   dialog.close()
 })
 
@@ -223,6 +264,38 @@ async function restore(input) {
 }
 
 ledger.addEventListener("change", render)
+ledger.addEventListener("paidoff", ({ detail: card }) => celebrate(`⚔️ Boss defeated: ${card.name}! 🎉`))
+ledger.addEventListener("badges", ({ detail: badges }) => {
+  celebrate(badges.length === 1 ? `🏅 New badge: ${badges[0].emoji} ${badges[0].name}` : `🏅 ${badges.length} new badges! See them on the Cards tab`)
+})
+
+// Every card payment says what it bought you.
+ledger.addEventListener("impact", ({ detail: { impact } }) => {
+  const days = Math.round(impact.days)
+  const interest = impact.interest >= 1 ? `${money(impact.interest, { whole: true })} less interest` : ""
+  if (days >= 1) celebrate(`⏩ ${days} ${days === 1 ? "day" : "days"} closer to debt-free${interest ? ` · ${interest}` : ""}`)
+  else if (interest) celebrate(`💸 ${interest}`)
+  else celebrate("✓ Every dollar counts")
+})
+
+// Short messages that fade away on their own, one at a time.
+const toasts = []
+function celebrate(message) {
+  toasts.push(message)
+  if (toasts.length === 1) showNextToast()
+}
+
+function showNextToast() {
+  if (!toasts.length) return
+  const toast = Object.assign(document.createElement("div"), { className: "toast", textContent: toasts[0], role: "status" })
+  document.body.append(toast)
+  setTimeout(() => {
+    toast.remove()
+    toasts.shift()
+    showNextToast()
+  }, 3200)
+}
+
 window.addEventListener("hashchange", render)
 render()
 

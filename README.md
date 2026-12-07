@@ -14,6 +14,33 @@ Your data never leaves your phone.
   covers (everything due before your next payday), its share of everyday
   spending, and exactly how much to send to your focus card. If a check coming
   up will be short, the one before it holds back just enough to cover it.
+- **Check it off as you pay**: tap the circle next to a paycheck, bill, card
+  payment, or savings transfer. Paychecks add to checking, bills come out of it,
+  savings moves across, and card payments lower the card's balance. Tap the line
+  to enter a different amount or date; tap the circle again to undo. Paying a
+  bill that came in higher automatically shrinks that check's extra payment.
+- **Due-date tracking**: enter each card's last payment (check-offs fill it in
+  for you) and every card shows whether it's paid up, what's due next and when,
+  or that a payment was missed. A missed payment shows what to pay now (past
+  due plus the late fee), lands as a catch-up line on your current paycheck,
+  and the plan pays it first. You're told the deadline that keeps it off your
+  credit report (30 days late) and the one that avoids a penalty APR (60 days).
+- **Safe to spend**: your checking balance minus everything the current
+  paycheck still has to pay before the next payday.
+- **No double counting**: "Pay this month" shows only what's left once you've
+  checked payments off.
+- **Monthly check-in**: one screen to type every card's statement balance plus
+  checking and savings. The Plan tab nudges you when it's been over a month.
+- **Progress**: a "paid off so far" bar, and a 🎉 when a card hits $0.
+- **Boss fights**: every card is a boss with a health bar that drops as you pay
+  it. Your focus card is the current boss; defeated cards go on the trophy shelf.
+- **Days closer**: each card payment you check off tells you how many days
+  sooner it makes you debt-free, and how much interest it saves.
+- **On-time streak**: counted in months, not days, so it never nags you.
+- **Badges**: 16 milestones, from your first payment to debt-free, all earned by
+  things you already do.
+- **Monthly recap**: one screen at the start of each month: what you paid, how
+  far debt fell, days closer, interest dodged, streak, and new badges.
 - **Follows your real cash flow**: once your paydays are set, the payoff plan
   uses what each month's paychecks actually leave over, so extra-paycheck months
   automatically pay down more.
@@ -87,15 +114,18 @@ one-person framework"):
   framework to upgrade.
 - **Zero dependencies.** Nothing in `node_modules` can break, rot, or get
   compromised. The tests use Node's built-in runner.
-- **Rich domain models.** The business logic lives in two models that know nothing
+- **Rich domain models.** The business logic lives in models that know nothing
   about the DOM:
   - `payoff_plan.js`: the payoff simulation (pure math, whole cents).
-  - `ledger.js`: your data, the budget math, and saving/backups.
+  - `ledger.js`: your data, the budget math, check-offs (each payment remembers
+    exactly what it changed, so undo is exact), and saving/backups.
+  - `card_status.js`: paid up, coming due, or late, from a card's last payment.
+  - `wins.js`: badges and the on-time streak.
   - `pay_schedule.js`: every payday, and which months get extra checks.
   - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
-- **Views are just functions** that turn the ledger into HTML (`plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `more.js`). On
+- **Views are just functions** that turn the ledger into HTML (`plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `more.js`, `trophies.js`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
   button; forms are generated from a field list in `forms.js`, so adding a card
@@ -112,10 +142,12 @@ file to GitHub at once and nothing can land in the wrong place.
 index.html, app.css     the page shell, tab bar, and iOS-style look
 app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, pay_schedule.js,
-paycheck_plan.js, calendar.js, upkeep.js
+paycheck_plan.js, card_status.js, wins.js,
+calendar.js, upkeep.js
                         the business logic (models, all tested)
 plan.js, paychecks.js, cards.js, budget.js,
 maintenance.js, more.js one render function per screen (views)
+trophies.js             bosses, trophy shelf, and the monthly recap
 forms.js                add/edit forms, built from field lists
 helpers.js              formatting, typed dates, and safe HTML
 *.test.js               tests: npm test

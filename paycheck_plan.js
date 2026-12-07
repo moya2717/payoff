@@ -7,16 +7,22 @@
 // will be short. Then this one holds back just enough to cover it.
 
 import { minimumCentsFor } from "./payoff_plan.js"
-import { dayInMonth, firstOfMonth, addMonths, daysBetween } from "./pay_schedule.js"
+import { dayInMonth, firstOfMonth, addMonths, daysBetween, isoDate } from "./pay_schedule.js"
 
 export class PaycheckPlan {
-  constructor({ payroll, month, bills = [], cards = [], spendingTotal = 0, savingsTotal = 0 }) {
+  constructor({ payroll, month, bills = [], cards = [], spendingTotal = 0, savingsTotal = 0, paidCardIds = [], paid = new Map(), catchUps = [] }) {
     this.payroll = payroll
     this.month = firstOfMonth(month)
     this.bills = bills
-    this.cards = cards.filter(card => Number(card.balance) > 0)
+    // A card you just paid off stays, so the payment you checked off still shows.
+    this.cards = cards.filter(card => Number(card.balance) > 0 || paidCardIds.includes(card.id))
     this.spendingTotal = Number(spendingTotal) || 0
     this.savingsTotal = Number(savingsTotal) || 0
+    // What you actually paid for items already checked off, by key. A bill
+    // that came in higher leaves less for the cards, and the math follows.
+    this.paid = paid
+    // Missed card payments to make up, placed on the check you're living on.
+    this.catchUps = catchUps
 
     // Look a month ahead, so this month's checks can save for next month's.
     this.checks = this.#checksIn(this.month)
@@ -37,16 +43,25 @@ export class PaycheckPlan {
     return paydays.map(({ on: payday, amount, sources }, i) => {
       const until = paydays[i + 1]?.on ?? after
       const isFirst = i === 0
+      const item = (kind, record, due, planned) => {
+        const key = `${kind}:${record.id}:${isoDate(due ?? payday)}`
+        return { kind, record, due, key, planned, amount: this.paid.get(key) ?? planned }
+      }
       const items = [
-        ...this.bills.flatMap(bill => this.#dueIn(bill, payday, until, isFirst).map(due => ({ kind: "bill", record: bill, due, amount: Number(bill.amount) || 0 }))),
-        ...this.cards.flatMap(card => this.#dueIn(card, payday, until, isFirst).map(due => ({ kind: "card", record: card, due, amount: minimumCentsFor(card) / 100 })))
+        ...this.bills.flatMap(bill => this.#dueIn(bill, payday, until, isFirst).map(due => item("bill", bill, due, Number(bill.amount) || 0))),
+        ...this.cards.flatMap(card => this.#dueIn(card, payday, until, isFirst).map(due => item("card", card, due, minimumCentsFor(card) / 100)))
       ].sort(byDueDate)
+
+      for (const catchUp of this.catchUps) {
+        const lands = catchUp.on >= payday && catchUp.on < until || isFirst && catchUp.on >= month && catchUp.on < payday
+        if (lands) items.unshift({ kind: "pastdue", record: catchUp.record, due: catchUp.due, key: catchUp.key, planned: catchUp.amount, amount: this.paid.get(catchUp.key) ?? catchUp.amount })
+      }
 
       const days = daysBetween(payday, until)
       const spending = round(this.spendingTotal * days * 12 / 365)
       const saving = round(this.savingsTotal * days * 12 / 365)
       const bills = items.filter(item => item.kind === "bill").reduce((sum, item) => sum + item.amount, 0)
-      const minimums = items.filter(item => item.kind === "card").reduce((sum, item) => sum + item.amount, 0)
+      const minimums = items.filter(item => item.kind !== "bill").reduce((sum, item) => sum + item.amount, 0)
       const forCards = round(amount - saving - bills - spending)
 
       return { payday, until, days, amount, sources, items, saving, spending, forCards, leftover: round(forCards - minimums) }

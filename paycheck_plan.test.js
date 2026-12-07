@@ -103,3 +103,15 @@ test("each check sets aside its share of savings before cards", () => {
   assert.equal(first.saving, 168)
   assert.equal(first.forCards, 2000 - 168 - 1500 - 30 - 336)
 })
+
+test("what you actually paid replaces the planned amount, and the leftover follows", () => {
+  const payroll = new Payroll([new PaySchedule({ frequency: "semimonthly", paycheck: 2000, firstDay: 15, secondDay: 31 })])
+  const month = new Date(2026, 11, 1)
+  const [planned] = new PaycheckPlan({ payroll, month, bills, cards, spendingTotal: 730 }).checks
+  const [paid] = new PaycheckPlan({ payroll, month, bills, cards, spendingTotal: 730, paid: new Map([["bill:phone:2026-12-20", 95]]) }).checks
+
+  assert.equal(planned.items[0].key, "bill:phone:2026-12-20")
+  assert.equal(paid.items[0].amount, 95)
+  assert.equal(paid.items[0].planned, 80)
+  assert.equal(paid.leftover, planned.leftover - 15)
+})

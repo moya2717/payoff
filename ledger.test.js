@@ -213,3 +213,296 @@ test("saving less just this month adds a one-time payment to this month only", (
   assert.equal(once.months[1].paidCents, 30000)
   assert.ok(once.totalInterest < base.totalInterest)
 })
+
+// Following the plan: check-offs, balances, and progress.
+
+const following = () => {
+  const ledger = new Ledger(new MemoryStorage())
+  ledger.save("incomes", { name: "Me", frequency: "semimonthly", paycheck: 2500, firstDay: 15, secondDay: 31 })
+  ledger.save("bills", { name: "Rent", amount: 1500, dueDay: 1 })
+  ledger.save("savings", { name: "Emergency", amount: 100 })
+  ledger.save("cards", { name: "Visa", balance: 3000, apr: 24, minimumPayment: 90, dueDay: 20 })
+  ledger.save("cards", { name: "Store", balance: 400, apr: 10, minimumPayment: 25, dueDay: 25 })
+  ledger.checkIn({ accounts: { checking: 1000, savings: 500 } })
+  return ledger
+}
+const card = (ledger, name) => ledger.all("cards").find(c => c.name === name)
+
+test("checking off a card payment lowers checking and the card, and undo puts both back", () => {
+  const ledger = following()
+  const visa = card(ledger, "Visa")
+
+  ledger.markDone({ key: "card:visa:2026-12-20", type: "card", refId: visa.id, name: "Visa minimum", amount: 90, check: "2026-12-15" })
+  assert.equal(visa.balance, 2910)
+  assert.equal(ledger.data.accounts.checking, 910)
+
+  ledger.undo("card:visa:2026-12-20")
+  assert.equal(visa.balance, 3000)
+  assert.equal(ledger.data.accounts.checking, 1000)
+  assert.deepEqual(ledger.data.payments.filter(p => p.type !== "paycheck"), [])
+})
+
+test("paychecks add to checking, bills leave it, savings moves across", () => {
+  const ledger = following()
+
+  ledger.markDone({ key: "paycheck:2099-12-15", type: "paycheck", name: "Me", amount: 2500 })
+  ledger.markDone({ key: "bill:rent:2027-01-01", type: "bill", name: "Rent", amount: 1500 })
+  ledger.markDone({ key: "savings:2026-12-15", type: "savings", name: "Savings", amount: 50 })
+
+  assert.equal(ledger.data.accounts.checking, 1950)
+  assert.equal(ledger.data.accounts.savings, 550)
+  assert.equal(ledger.savedSoFar, 550)
+})
+
+test("re-entering a payment with a different amount replaces the first one", () => {
+  const ledger = following()
+  ledger.markDone({ key: "bill:rent:2027-01-01", type: "bill", name: "Rent", amount: 1500 })
+  ledger.markDone({ key: "bill:rent:2027-01-01", type: "bill", name: "Rent", amount: 1550 })
+
+  assert.equal(ledger.data.accounts.checking, -550)
+  assert.equal(ledger.data.payments.filter(p => p.type === "bill").length, 1)
+})
+
+test("paying more than a card owes stops it at zero, celebrates, and undo restores the balance", () => {
+  const ledger = following()
+  const store = card(ledger, "Store")
+  let celebrated = null
+  ledger.addEventListener("paidoff", event => { celebrated = event.detail.name })
+
+  ledger.markDone({ key: "extra:2026-12-15", type: "extra", refId: store.id, name: "Extra", amount: 500, check: "2026-12-15" })
+  assert.equal(store.balance, 0)
+  assert.equal(celebrated, "Store")
+  assert.equal(ledger.data.accounts.checking, 500)
+
+  ledger.undo("extra:2026-12-15")
+  assert.equal(store.balance, 400)
+  assert.equal(ledger.data.accounts.checking, 1000)
+})
+
+test("without tracked accounts, check-offs still lower card balances", () => {
+  const ledger = following()
+  ledger.checkIn({ accounts: { checking: null, savings: null } })
+  const visa = card(ledger, "Visa")
+
+  ledger.markDone({ key: "card:x", type: "card", refId: visa.id, name: "Visa minimum", amount: 90 })
+  assert.equal(visa.balance, 2910)
+  assert.equal(ledger.data.accounts.checking, null)
+
+  // Starting to track checking later doesn't make undo take money out.
+  ledger.checkIn({ accounts: { checking: 800 } })
+  ledger.undo("card:x")
+  assert.equal(ledger.data.accounts.checking, 800)
+  assert.equal(visa.balance, 3000)
+})
+
+test("the plan doesn't ask you to pay twice what you've paid this month", () => {
+  const ledger = following()
+  const now = new Date()
+  const before = ledger.plan()
+  const visa = card(ledger, "Visa")
+  const store = card(ledger, "Store")
+
+  ledger.markDone({ key: "card:store", type: "card", refId: store.id, name: "Store minimum", amount: 25, check: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01` })
+  const after = ledger.plan()
+
+  assert.equal(after.paidNow, 25)
+  assert.equal(after.monthlyPayment, Math.max(before.monthlyPayment - 25, 90))
+  assert.equal(after.months[0].paidCents, before.months[0].paidCents - 2500)
+  assert.equal(after.focusIn(0).id, visa.id)
+})
+
+test("payments from last month's checks don't change this month's plan", () => {
+  const ledger = following()
+  const before = ledger.plan().monthlyPayment
+  ledger.markDone({ key: "card:old", type: "card", refId: card(ledger, "Visa").id, name: "Visa", amount: 0, check: "2020-01-15" })
+
+  assert.equal(ledger.plan().paidNow, 0)
+  assert.equal(ledger.plan().monthlyPayment, before)
+})
+
+test("progress counts what's been paid down since you started", () => {
+  const ledger = following()
+  ledger.markDone({ key: "extra:a", type: "extra", refId: card(ledger, "Visa").id, name: "Extra", amount: 680 })
+
+  assert.deepEqual(ledger.progress, { start: 3400, current: 2720, paid: 680, percent: 20 })
+
+  // Deleting a card that still owes money isn't progress.
+  ledger.destroy("cards", card(ledger, "Store").id)
+  assert.equal(ledger.progress.paid, 680)
+})
+
+test("a monthly check-in sets balances and remembers when", () => {
+  const ledger = following()
+  ledger.checkIn({ balances: { [card(ledger, "Visa").id]: 2800 }, accounts: { checking: 1200 } })
+
+  assert.equal(card(ledger, "Visa").balance, 2800)
+  assert.equal(ledger.data.accounts.checking, 1200)
+  assert.equal(ledger.data.accounts.savings, 500)
+  assert.equal(ledger.daysSinceCheckIn(), 0)
+})
+
+test("each check's checklist has stable keys, and safe to spend subtracts what's still unpaid", () => {
+  const ledger = following()
+  const now = new Date(2026, 11, 16)
+  const check = ledger.currentCheck(now)
+  assert.deepEqual(check.payday, new Date(2026, 11, 15))
+
+  const steps = ledger.checklist(check, card(ledger, "Visa"))
+  const visa = card(ledger, "Visa")
+  assert.deepEqual(steps.map(step => step.key), [
+    `card:${visa.id}:2026-12-20`,
+    `card:${card(ledger, "Store").id}:2026-12-25`,
+    "savings:2026-12-15",
+    "extra:2026-12-15"
+  ])
+
+  const owed = steps.reduce((sum, step) => sum + step.amount, 0) + check.hold
+  assert.equal(ledger.safeToSpend(now).amount, Math.round((1000 - owed) * 100) / 100)
+
+  ledger.markDone({ ...steps[0] })
+  assert.equal(ledger.safeToSpend(now).owed, Math.round((owed - 90) * 100) / 100)
+  assert.equal(ledger.safeToSpend(now).amount, Math.round((1000 - owed) * 100) / 100)
+})
+
+test("old backups get accounts and payments", () => {
+  const ledger = new Ledger(new MemoryStorage())
+  ledger.import(JSON.stringify({ app: "payoff", version: 1, cards: [{ id: "a", name: "A", balance: 100 }] }))
+
+  assert.deepEqual(ledger.data.accounts, { checking: null, savings: null })
+  assert.deepEqual(ledger.data.payments, [])
+  assert.equal(ledger.progress.start, 100)
+})
+
+test("typing in a checking balance counts the current paycheck as received", () => {
+  const ledger = following()
+  const check = ledger.currentCheck()
+  const receipt = ledger.receiptFor(check)
+
+  assert.ok(receipt.payment)
+  assert.equal(ledger.data.accounts.checking, 1000)
+
+  // Unticking it doesn't take money out, since it never added any.
+  ledger.undo(receipt.key)
+  assert.equal(ledger.data.accounts.checking, 1000)
+})
+
+test("a missed card payment becomes a catch-up line on today's paycheck, paid first", () => {
+  const ledger = following()
+  const visa = card(ledger, "Visa")
+  const now = new Date()
+  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 2, 19)
+  ledger.save("cards", { id: visa.id, lastPaymentOn: `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, "0")}-19`, lastPaymentAmount: 90 })
+
+  const [{ status }] = ledger.lateCards()
+  assert.ok(status.payNow >= 120)
+
+  const check = ledger.currentCheck()
+  const catchUp = ledger.checklist(check).find(step => step.type === "pastdue")
+  assert.equal(catchUp.name, "Visa past due")
+  assert.equal(catchUp.amount, status.payNow)
+
+  // The plan pays the past-due amount on top of the minimum.
+  const payment = ledger.plan().thisMonth.find(p => p.card.id === visa.id)
+  assert.ok(payment.amount >= 90 + status.payNow)
+
+  // Paying it catches the card up, but the next minimum is still due.
+  ledger.markDone(catchUp)
+  assert.equal(ledger.lateCards().length, 0)
+  assert.equal(ledger.statusFor(visa).state, "due")
+  assert.ok(ledger.checklist(ledger.currentCheck()).find(step => step.key === catchUp.key).payment)
+
+  // Undo puts the missed payment back.
+  ledger.undo(catchUp.key)
+  assert.equal(ledger.lateCards().length, 1)
+})
+
+test("checking off card payments records the last payment, adding up within a cycle", () => {
+  const ledger = following()
+  const visa = card(ledger, "Visa")
+
+  ledger.markDone({ key: "card:a", type: "card", refId: visa.id, name: "Visa minimum", amount: 40, on: "2026-12-01" })
+  ledger.markDone({ key: "extra:b", type: "extra", refId: visa.id, name: "Extra", amount: 200, on: "2026-12-04" })
+  assert.equal(visa.lastPaymentOn, "2026-12-04")
+  assert.equal(visa.lastPaymentAmount, 240)
+  assert.equal(ledger.statusFor(visa, new Date(2026, 11, 6)).state, "paid")
+
+  ledger.undo("extra:b")
+  assert.equal(visa.lastPaymentOn, "2026-12-01")
+  assert.equal(visa.lastPaymentAmount, 40)
+  assert.equal(ledger.statusFor(visa, new Date(2026, 11, 6)).state, "due")
+})
+
+// Wins
+
+test("every card payment knows how much sooner it makes you debt-free", () => {
+  const ledger = following()
+  let shown = null
+  ledger.addEventListener("impact", event => { shown = event.detail.impact })
+
+  ledger.markDone({ key: "extra:x", type: "extra", refId: card(ledger, "Visa").id, name: "Extra", amount: 500 })
+  assert.ok(shown.days > 0)
+  assert.ok(shown.interest > 0)
+  assert.equal(ledger.payment("extra:x").impact, shown)
+
+  // A bigger payment moves it further.
+  const first = shown
+  ledger.markDone({ key: "extra:x", type: "extra", refId: card(ledger, "Visa").id, name: "Extra", amount: 1500 })
+  assert.ok(shown.days > first.days)
+})
+
+test("a paid-off card is a defeated boss, and comes back if it gets a balance", () => {
+  const ledger = following()
+  const store = card(ledger, "Store")
+  assert.equal(store.startBalance, 400)
+  assert.equal(ledger.bosses.length, 2)
+
+  ledger.markDone({ key: "extra:s", type: "extra", refId: store.id, name: "Extra", amount: 400 })
+  assert.ok(store.paidOffOn)
+  assert.deepEqual(ledger.defeated.map(c => c.name), ["Store"])
+  assert.deepEqual(ledger.bosses.map(c => c.name), ["Visa"])
+
+  ledger.undo("extra:s")
+  assert.equal(store.paidOffOn, undefined)
+  assert.equal(ledger.defeated.length, 0)
+})
+
+test("badges are awarded as you go, once, and announced", () => {
+  const ledger = following()
+  const announced = []
+  ledger.addEventListener("badges", event => announced.push(...event.detail.map(b => b.id)))
+
+  assert.ok(ledger.data.badges["checked-in"])
+  ledger.markDone({ key: "extra:s", type: "extra", refId: card(ledger, "Store").id, name: "Extra", amount: 400 })
+  assert.deepEqual(announced.sort(), ["first-boss", "first-swing", "percent-10"])
+
+  ledger.undo("extra:s")
+  ledger.markDone({ key: "extra:s", type: "extra", refId: card(ledger, "Store").id, name: "Extra", amount: 400 })
+  assert.equal(announced.length, 3)
+})
+
+test("restoring a backup doesn't announce badges", () => {
+  const ledger = following()
+  const backup = ledger.export()
+  const fresh = new Ledger(new MemoryStorage())
+  let announced = false
+  fresh.addEventListener("badges", () => { announced = true })
+  fresh.import(backup)
+  assert.equal(announced, false)
+  assert.ok(fresh.data.badges["checked-in"])
+})
+
+test("the monthly recap adds up what you paid and what it did", () => {
+  const ledger = following()
+  const month = new Date().toISOString().slice(0, 7)
+  ledger.markDone({ key: "extra:a", type: "extra", refId: card(ledger, "Visa").id, name: "Extra", amount: 300 })
+  ledger.markDone({ key: "extra:b", type: "extra", refId: card(ledger, "Store").id, name: "Extra", amount: 400 })
+
+  const recap = ledger.recap(month)
+  assert.equal(recap.paid, 700)
+  assert.equal(recap.payments, 2)
+  assert.equal(recap.debtDown, 700)
+  assert.ok(recap.days > 0)
+  assert.deepEqual(recap.defeated.map(c => c.name), ["Store"])
+  assert.ok(recap.badges.some(b => b.id === "first-boss"))
+  assert.equal(recap.streak, 1)
+})

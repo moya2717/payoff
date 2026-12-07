@@ -2,6 +2,8 @@
 
 import { STRATEGIES, minimumCentsFor } from "./payoff_plan.js"
 import { html, money, percent, monthYear, duration, ordinal } from "./helpers.js"
+import { lateAdvice } from "./cards.js"
+import { bossPanel, winsLine, recapBanner } from "./trophies.js"
 
 export function renderPlan(ledger) {
   if (ledger.debtTotal <= 0) return emptyState(ledger)
@@ -11,10 +13,12 @@ export function renderPlan(ledger) {
   const minimumsOnly = ledger.minimumsOnlyPlan()
 
   return html`
+    ${recapBanner(ledger)}
     ${hero(plan, ledger)}
     ${alerts(plan, ledger)}
+    ${bossPanel(plan)}
     ${strategyPicker(plan, alternative)}
-    ${thisMonth(plan)}
+    ${thisMonth(plan, ledger)}
     ${whatIf(ledger, plan)}
     ${extraMoney(ledger)}
     ${monthlyAmount(ledger, plan)}
@@ -33,7 +37,7 @@ function emptyState(ledger) {
       <p>${hasCards
         ? "Every card has a zero balance. Keep it that way."
         : "Add your take-home pay, bills, and spending budget, then your credit cards. Payoff works out exactly how much to send to each card."}</p>
-      ${hasCards ? "" : html`
+      ${hasCards ? html`<button class="primary wide" data-action="tab" data-tab="cards">See your trophies 🏆</button>` : html`
         <button class="primary wide" data-action="tab" data-tab="budget">1. Set up your budget</button>
         <button class="secondary wide" data-action="new" data-kind="cards">2. Add a credit card</button>
       `}
@@ -61,12 +65,42 @@ function hero(plan, ledger) {
         <div><dt>Time</dt><dd>${duration(plan.monthsToFreedom)}</dd></div>
         <div><dt>Interest</dt><dd>${money(plan.totalInterest, { whole: true })}</dd></div>
       </dl>
+      ${progress(ledger)}
+      ${winsLine(ledger)}
     </section>
+  `
+}
+
+// Every dollar of debt you've knocked out since you started.
+function progress(ledger) {
+  const { paid, percent: done, start } = ledger.progress
+  if (paid < 1) return ""
+
+  return html`
+    <div class="progress">
+      <div class="meter" role="progressbar" aria-valuenow="${Math.round(done)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${Math.min(100, done)}%"></span></div>
+      <small><strong>${money(paid, { whole: true })} paid off</strong> · ${Math.floor(done)}% of ${money(start, { whole: true })}</small>
+    </div>
   `
 }
 
 function alerts(plan, ledger) {
   const messages = []
+
+  for (const { card, status } of ledger.lateCards()) {
+    messages.push(html`<div class="alert bad"><strong>${card.name}'s ${status.missed[0].toLocaleDateString("en-US", { month: "short", day: "numeric" })} payment was missed.</strong> ${lateAdvice(card, status)} <a href="#paychecks" data-action="tab" data-tab="paychecks">It's on your current paycheck →</a></div>`)
+  }
+
+  const soon = ledger.all("cards").map(card => ({ card, status: ledger.statusFor(card) })).filter(({ status }) => status?.state === "due" && status.daysLeft <= 3)
+  if (soon.length) {
+    const when = days => days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`
+    messages.push(html`<div class="alert"><strong>Coming due:</strong> ${soon.map(({ card, status }, i) => html`${i ? ", " : ""}${card.name} ${money(status.amount)} ${when(status.daysLeft)}`)}. Check it off on the Paychecks tab once it's paid.</div>`)
+  }
+
+  const days = ledger.daysSinceCheckIn()
+  if (days === null || days > 35) {
+    messages.push(html`<div class="alert"><strong>Time for a check-in.</strong> Type in your card balances from your statements (and checking, if you like) so the plan matches reality. <a href="#cards" data-action="check-in">Check in →</a></div>`)
+  }
 
   if (ledger.income <= 0 && ledger.data.debtPayment === null) {
     messages.push(html`<div class="alert"><strong>Add your income.</strong> Until then, this plan assumes you pay only the minimums. <a href="#budget" data-action="tab" data-tab="budget">Set up your budget →</a></div>`)
@@ -75,7 +109,7 @@ function alerts(plan, ledger) {
   }
 
   if (plan.shortfall > 0 && ledger.income > 0) {
-    messages.push(html`<div class="alert bad"><strong>Minimums cost ${money(plan.shortfall)} more than you've set aside.</strong> Missing a minimum means late fees and a penalty APR, so this plan assumes you pay every minimum (${money(plan.monthlyPayment)} total).</div>`)
+    messages.push(html`<div class="alert bad"><strong>Minimums cost ${money(plan.shortfall)} more than you've set aside.</strong> Missing a minimum means late fees and a penalty APR, so this plan assumes you pay every minimum (${money(plan.budgetThisMonth)} total).</div>`)
   }
 
   if (plan.chargesTotal > 0) {
@@ -121,18 +155,20 @@ function strategyPicker(plan, alternative) {
   `
 }
 
-function thisMonth(plan) {
+function thisMonth(plan, ledger) {
   const payments = [...plan.thisMonth].sort((a, b) => (a.card.dueDay || 99) - (b.card.dueDay || 99))
   const focus = focusCard(plan)
+  const paid = ledger.paidToCardsIn()
 
   return html`
     <section>
-      <h3>Pay this month</h3>
+      <h3>${plan.paidNow > 0 ? "Still to pay this month" : "Pay this month"}</h3>
       <ul class="list">
         ${payments.map(({ card, amount, rate }) => {
-          const minimum = minimumCentsFor(card) / 100
-          const paysOff = amount >= card.balance
+          const minimum = paid.minimums.includes(card.id) ? 0 : minimumCentsFor(card) / 100
+          const paysOff = amount > 0 && amount >= card.balance
           const isFocus = card.id === focus?.id
+          const sent = paid.byCard.get(card.id)
 
           return html`
             <li class="row ${isFocus ? "focus" : ""}" data-action="edit" data-kind="cards" data-id="${card.id}">
@@ -141,18 +177,21 @@ function thisMonth(plan) {
                 ${isFocus ? html`<span class="badge">Focus</span>` : ""}
                 <small>${[card.dueDay ? `Due the ${ordinal(card.dueDay)}` : null, `${percent(rate)} APR`].filter(Boolean).join(" · ")}</small>
                 <small class="reason">${reason(plan, card, { amount, minimum, paysOff, isFocus })}</small>
+                ${sent ? html`<small class="paid">✓ ${money(sent)} paid this month</small>` : ""}
               </div>
               <span class="amount">${money(amount)}</span>
             </li>
           `
         })}
-        <li class="row total"><span>Total</span><span class="amount">${money(plan.months[0]?.paidCents / 100)}</span></li>
+        ${plan.paidNow > 0 ? html`<li class="row"><span>Already paid</span><span class="amount">${money(plan.paidNow)}</span></li>` : ""}
+        <li class="row total"><span>${plan.paidNow > 0 ? "Still to pay" : "Total"}</span><span class="amount">${money(plan.months[0]?.paidCents / 100)}</span></li>
       </ul>
     </section>
   `
 }
 
 function reason(plan, card, { amount, minimum, paysOff, isFocus }) {
+  if (amount === 0) return "Done for this month. It gets the extra money once higher-priority cards are paid off."
   if (paysOff) return "Pays it off in full 🎉"
   if (isFocus) {
     return plan.strategy === "avalanche"
@@ -196,7 +235,7 @@ function monthlyAmount(ledger, plan) {
           <input data-setting="debtPayment" inputmode="decimal" value="${chosen ?? ""}" placeholder="${Math.max(0, ledger.leftover).toFixed(2)}" autocomplete="off">
         </label>
         <small class="note">${ledger.payroll.isDated
-          ? html`Leave blank to follow your paychecks: this month they leave <strong>${money(plan.monthlyPayment)}</strong> for cards. It changes month to month as bills land. `
+          ? html`Leave blank to follow your paychecks: this month they leave <strong>${money(plan.budgetThisMonth)}</strong> for cards. It changes month to month as bills land. `
           : "Leave blank to use everything left over. "}Your minimums total ${money(plan.minimumsTotal / 100)}.</small>
       </div>
     </section>
