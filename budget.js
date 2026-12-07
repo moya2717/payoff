@@ -50,6 +50,11 @@ export function renderBudget(ledger) {
         <div class="sum ${ledger.leftover < 0 ? "bad" : ""}"><dt>Left for cards</dt><dd>${money(ledger.leftover)}</dd></div>
       </dl>
     </section>
+
+    <section>
+      <button class="secondary wide" data-action="export-budget">📄 Export budget report</button>
+      <p class="note">Two pages with your trends and insights, ready to save or share.</p>
+    </section>
   `
 }
 

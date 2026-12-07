@@ -32,8 +32,7 @@ Your data never leaves your phone.
 - **Monthly check-in**: one screen to type every card's statement balance plus
   checking and savings. The Plan tab nudges you when it's been over a month.
 - **Progress**: a "paid off so far" bar, and a 🎉 when a card hits $0.
-- **Boss fights**: every card is a boss with a health bar that drops as you pay
-  it. Your focus card is the current boss; defeated cards go on the trophy shelf.
+- **Boss fights**: every card is a boss to beat. Your focus card is the current boss; defeated cards go on the trophy shelf.
 - **Days closer**: each card payment you check off tells you how many days
   sooner it makes you debt-free, and how much interest it saves.
 - **On-time streak**: counted in months, not days, so it never nags you.
@@ -54,9 +53,24 @@ Your data never leaves your phone.
   for one month or every month, and warns you if your emergency fund is thin.
 - **Multiple incomes**: add a paycheck for each earner or job, each with its own
   schedule. Paydays merge into one household timeline.
-- **Maintenance log**: track what your car, home, or anything else costs to keep
-  running. See totals by year, and add the monthly average to your spending
-  budget so repairs are saved for instead of charged.
+- **Maintenance log**: track what your car, home, hobbies, and health cost, by
+  category (Vehicles, Home, Hobbies, Health, Other). Each expense has a type
+  (maintenance, repair, upgrade, gear, membership, session, injury, travel) and
+  where it was paid from: a card, checking, savings, or cash. Expenses since your last
+  check-in update that balance. Charts at the bottom show spending by month,
+  a health trend, and where the money comes from. Add the monthly average to
+  your spending budget so repairs are saved for instead of charged.
+- **Recurring expenses**: a membership or subscription can repeat weekly,
+  monthly, or yearly from the day it started (and stop on an end date), so
+  Payoff counts every payment from then to today.
+- **PDF timeline**: export everything, a category, or one thing as a PDF with
+  totals, a monthly chart, breakdowns, and every entry in date order.
+- **Budget report**: a two-page PDF of your whole budget (Budget tab or
+  Settings): key numbers, where each dollar goes, what stands out, your cards in
+  payoff order, debt over time, the monthly budget, recent months, and
+  maintenance by category.
+- **Credit-line gauge**: each card shows how much of its limit you're using,
+  heading to 0%.
 - **Nicknames**: name every income, bill, card, and expense however you like.
 - **Calendar reminders**: export 12 months of paydays, bill due dates, and card
   payments (with the plan's exact amounts) to the iPhone Calendar, with alerts.
@@ -121,6 +135,11 @@ one-person framework"):
     exactly what it changed, so undo is exact), and saving/backups.
   - `card_status.js`: paid up, coming due, or late, from a card's last payment.
   - `wins.js`: badges and the on-time streak.
+  - `pdf_document.js`: a tiny PDF writer (text, boxes, lines; no library).
+  - `expense_report.js`: the expense timeline PDF.
+  - `budget_report.js`: the two-page budget report PDF.
+  - `insights.js`: the plain-English "what stands out" notes.
+  - `report_parts.js`: the shared look of both PDFs.
   - `pay_schedule.js`: every payday, and which months get extra checks.
   - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
   - `calendar.js`: the .ics calendar export.
@@ -143,11 +162,13 @@ index.html, app.css     the page shell, tab bar, and iOS-style look
 app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
-calendar.js, upkeep.js
+calendar.js, upkeep.js, pdf_document.js,
+expense_report.js
                         the business logic (models, all tested)
 plan.js, paychecks.js, cards.js, budget.js,
 maintenance.js, more.js one render function per screen (views)
 trophies.js             bosses, trophy shelf, and the monthly recap
+charts.js               small SVG charts
 forms.js                add/edit forms, built from field lists
 helpers.js              formatting, typed dates, and safe HTML
 *.test.js               tests: npm test

@@ -14,6 +14,14 @@ export function renderMore() {
     </section>
 
     <section>
+      <h3>Reports</h3>
+      <div class="card-panel">
+        <p>A two-page PDF of your whole budget: where each dollar goes, your cards in payoff order, debt over time, recent months, and what stands out.</p>
+        <button class="secondary wide" data-action="export-budget">📄 Export budget report</button>
+      </div>
+    </section>
+
+    <section>
       <h3>Reminders</h3>
       <div class="card-panel">
         <p>Add the next 12 months of paydays, bill due dates, and card payments to your iPhone Calendar, with alerts a few days before each one is due. Card reminders include the exact amount the plan says to pay.</p>

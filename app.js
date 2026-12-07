@@ -14,6 +14,8 @@ import { renderSavingsWhatIf } from "./budget.js"
 import { renderForm, readForm, renderPaymentForm, renderCheckIn, readCheckIn } from "./forms.js"
 import { parseNumber, typeDate, money } from "./helpers.js"
 import { renderRecap } from "./trophies.js"
+import { buildExpenseReport } from "./expense_report.js"
+import { buildBudgetReport } from "./budget_report.js"
 import { monthKey } from "./wins.js"
 
 const TABS = {
@@ -32,7 +34,7 @@ const dialog = document.querySelector("dialog")
 
 // Screen state that isn't worth saving: which month the Paychecks tab shows,
 // and which thing's maintenance log is open.
-const view = { monthOffset: 0, assetId: null }
+const view = { monthOffset: 0, assetId: null, category: null }
 
 function currentTab() {
   const tab = location.hash.slice(1)
@@ -54,14 +56,14 @@ function showTab(tab) {
 }
 
 function openForm(kind, id, defaults = {}) {
-  dialog.innerHTML = renderForm(kind, id ? ledger.find(kind, id) : defaults)
+  dialog.innerHTML = renderForm(kind, id ? ledger.find(kind, id) : defaults, { accounts: ledger.accountOptions })
   dialog.showModal()
   if (!id) dialog.querySelector("input:not([type=hidden])").focus()
 }
 
 const actions = {
   tab: ({ tab }) => showTab(tab),
-  new: ({ kind, assetId }) => openForm(kind, null, assetId ? { assetId, date: today() } : {}),
+  new: ({ kind, assetId, category }) => openForm(kind, null, assetId ? { assetId, date: today() } : category ? { category } : {}),
   edit: ({ kind, id }) => openForm(kind, id),
   "close-dialog": () => dialog.close(),
 
@@ -100,8 +102,10 @@ const actions = {
   choose(_, button) {
     const field = button.closest(".field")
     const input = field.querySelector("input[type=hidden]")
-    input.value = button.dataset.value
-    field.querySelectorAll("[role=radio]").forEach(radio => radio.setAttribute("aria-checked", radio === button))
+    // An optional choice can be tapped again to clear it.
+    const clearing = button.closest("[data-optional]") && input.value === button.dataset.value
+    input.value = clearing ? "" : button.dataset.value
+    field.querySelectorAll("[role=radio]").forEach(radio => radio.setAttribute("aria-checked", !clearing && radio === button))
     button.form.querySelectorAll(`[data-show-when="${input.name}"]`).forEach(dependent => {
       dependent.hidden = !dependent.dataset.showValues.split(" ").includes(input.value)
     })
@@ -116,6 +120,27 @@ const actions = {
   assets() {
     view.assetId = null
     render()
+  },
+
+  category({ category }) {
+    view.category = category || null
+    render()
+  },
+
+  // Tapping a chart's column shows its numbers underneath.
+  "chart-detail"({ detail }, target) {
+    target.closest("figure").querySelector(".chart-detail").textContent = detail
+  },
+
+  "export-expenses"({ category, assetId }) {
+    const thing = assetId && ledger.find("assets", assetId)
+    const name = (thing?.name ?? category ?? "all").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+    const pdf = buildExpenseReport(ledger, { category: category || null, assetId: assetId || null })
+    share(new File([pdf], `payoff-expenses-${name}-${today()}.pdf`, { type: "application/pdf" }))
+  },
+
+  "export-budget"() {
+    share(new File([buildBudgetReport(ledger)], `payoff-budget-report-${today()}.pdf`, { type: "application/pdf" }))
   },
 
   "set-aside": ({ id, amount }) => ledger.setAsideFor(id, Number(amount)),

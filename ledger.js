@@ -9,7 +9,7 @@
 import { PayoffPlan } from "./payoff_plan.js"
 import { PaySchedule, Payroll, parseDate, firstOfMonth, addMonths, isoDate, startOfDay, daysBetween } from "./pay_schedule.js"
 import { PaycheckPlan } from "./paycheck_plan.js"
-import { upkeepSummary, byNewest } from "./upkeep.js"
+import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
 import { paymentStatus, dueOnOrAfter } from "./card_status.js"
 import { BADGES, newBadges, onTimeStreak, monthKey, nextMonth } from "./wins.js"
 
@@ -333,6 +333,7 @@ export class Ledger extends EventTarget {
     }
     Object.assign(this.data.accounts, accounts)
     this.data.lastCheckIn = isoDate(new Date())
+    this.data.checkInAt = Math.max(Date.now(), (Number(this.data.checkInAt) || 0) + 2)
     this.data.checkIns = (Number(this.data.checkIns) || 0) + 1
 
     // Today's checking balance already includes today's paycheck.
@@ -361,7 +362,74 @@ export class Ledger extends EventTarget {
   // Maintenance
 
   upkeepFor(assetId) { return this.data.upkeep.filter(entry => entry.assetId === assetId).sort(byNewest) }
-  upkeepSummary(assetId, now = new Date()) { return upkeepSummary(this.upkeepFor(assetId), now) }
+  upkeepSummary(assetId, now = new Date()) { return upkeepSummary(expand(this.upkeepFor(assetId), now), now) }
+
+  categoryOf(entry) { return this.find("assets", entry.assetId)?.category ?? "other" }
+
+  // Every expense, newest first, narrowed to a category or one thing.
+  expenses({ category = null, assetId = null } = {}) {
+    return this.data.upkeep
+      .filter(entry => (!assetId || entry.assetId === assetId) && (!category || this.categoryOf(entry) === category))
+      .sort(byNewest)
+  }
+
+  // Every payment, with memberships and subscriptions counted out to today.
+  expensePayments(filter, now = new Date()) { return expand(this.expenses(filter), now) }
+
+  expenseSummary(filter, now = new Date()) { return upkeepSummary(this.expensePayments(filter, now), now) }
+  expensesByMonth(filter, now = new Date(), months = 12) { return monthlySeries(this.expensePayments(filter, now), entry => this.categoryOf(entry), now, months) }
+  expensesByCategory(filter) { return totalsBy(this.expensePayments(filter), entry => this.categoryOf(entry)) }
+  expensesByAccount(filter) { return totalsBy(this.expensePayments(filter), entry => entry.paidFrom || "") }
+
+  // Where money can come from: "checking", "savings", "cash", or "card:<id>".
+  get accountOptions() {
+    return [
+      ...this.data.cards.map(card => ({ value: `card:${card.id}`, label: `💳 ${card.name}` })),
+      { value: "checking", label: "🏦 Checking" },
+      { value: "savings", label: "🐷 Savings" },
+      { value: "cash", label: "💵 Cash" }
+    ]
+  }
+
+  accountName(value) {
+    if (!value) return ""
+    if (value.startsWith("card:")) return this.find("cards", value.slice(5))?.name ?? "A card you deleted"
+    return { checking: "Checking", savings: "Savings", cash: "Cash" }[value] ?? value
+  }
+
+  // An expense since your last check-in comes out of the account that paid
+  // for it: checking or savings go down, a card's balance goes up. Older ones
+  // are already in the balances you typed, so they change nothing.
+  #spend(entry) {
+    delete entry.applied
+    const amount = Number(entry.amount) || 0
+    // Something that repeats is tracked as spending, not taken out of balances each time.
+    if (!entry.paidFrom || amount <= 0 || repeats(entry) || !this.#sinceCheckIn(entry.date)) return
+
+    const applied = { at: Math.max(Date.now(), (Number(this.data.checkInAt) || 0) + 1), checking: 0, savings: 0, card: 0, cardId: null }
+    if (entry.paidFrom === "checking" && this.tracks("checking")) applied.checking = -amount
+    if (entry.paidFrom === "savings" && this.tracks("savings")) applied.savings = -amount
+    if (entry.paidFrom.startsWith("card:") && this.find("cards", entry.paidFrom.slice(5))) {
+      applied.card = amount
+      applied.cardId = entry.paidFrom.slice(5)
+    }
+    this.#apply(applied, applied.cardId, 1)
+    entry.applied = applied
+  }
+
+  // Undone only if a check-in hasn't already folded it into your balances.
+  #unspend(entry) {
+    const { applied } = entry
+    if (applied && !(Number(this.data.checkInAt) >= applied.at)) this.#apply(applied, applied.cardId, -1)
+    delete entry.applied
+  }
+
+  #sinceCheckIn(iso) {
+    const date = parseDate(iso)
+    if (!date) return false
+    const checkedIn = parseDate(this.data.lastCheckIn)
+    return checkedIn ? date >= checkedIn : daysBetween(date, new Date()) <= 31
+  }
 
   // Budget for a thing's upkeep as a spending category, so repairs are saved
   // for instead of charged.
@@ -481,8 +549,10 @@ export class Ledger extends EventTarget {
 
   save(kind, attributes) {
     const existing = attributes.id && this.find(kind, attributes.id)
-    if (existing) Object.assign(existing, attributes)
-    else this.data[kind].push({ ...attributes, id: crypto.randomUUID() })
+    if (existing && kind === "upkeep") this.#unspend(existing)
+    const record = existing ? Object.assign(existing, attributes) : { ...attributes, id: crypto.randomUUID() }
+    if (!existing) this.data[kind].push(record)
+    if (kind === "upkeep") this.#spend(record)
     if (kind === "cards") this.data.lastCheckIn = isoDate(new Date())
     this.#commit()
   }
@@ -490,6 +560,8 @@ export class Ledger extends EventTarget {
   destroy(kind, id) {
     // A card deleted with a balance wasn't paid off, so it doesn't count as progress.
     if (kind === "cards") this.data.startDebt = Math.max(0, (Number(this.data.startDebt) || 0) - (Number(this.find(kind, id)?.balance) || 0))
+    const gone = kind === "upkeep" ? [this.find(kind, id)] : kind === "assets" ? this.upkeepFor(id) : []
+    gone.filter(Boolean).forEach(entry => this.#unspend(entry))
     this.data[kind] = this.data[kind].filter(record => record.id !== id)
     if (kind === "assets") this.data.upkeep = this.data.upkeep.filter(entry => entry.assetId !== id)
     this.#commit()
@@ -546,6 +618,7 @@ function upgrade({ pay, ...data }) {
   const upgraded = { ...structuredClone(EMPTY), ...data }
   upgraded.accounts = { ...EMPTY.accounts, ...data.accounts }
   upgraded.badges = { ...data.badges }
+  upgraded.assets = upgraded.assets.map(asset => asset.category ? asset : { ...asset, category: guessCategory(asset.name) })
   upgraded.history = { ...data.history }
   if (!data.incomes && pay && (Number(pay.paycheck) > 0 || pay.payday || pay.firstDay)) {
     upgraded.incomes = [{ ...pay, name: "My paycheck", id: crypto.randomUUID() }]

@@ -506,3 +506,81 @@ test("the monthly recap adds up what you paid and what it did", () => {
   assert.ok(recap.badges.some(b => b.id === "first-boss"))
   assert.equal(recap.streak, 1)
 })
+
+// Expenses paid from an account
+
+const withExpenses = () => {
+  const ledger = following()
+  ledger.save("assets", { name: "Civic", category: "vehicle" })
+  ledger.save("assets", { name: "Gym", category: "health" })
+  return ledger
+}
+const today = () => new Date().toISOString().slice(0, 10)
+
+test("an expense paid by card raises that card's balance; checking goes down; editing and deleting undo it", () => {
+  const ledger = withExpenses()
+  const visa = card(ledger, "Visa")
+  const civic = ledger.all("assets").find(a => a.name === "Civic")
+
+  ledger.save("upkeep", { assetId: civic.id, date: today(), name: "Tires", amount: 600, paidFrom: `card:${visa.id}` })
+  assert.equal(visa.balance, 3600)
+
+  const tires = ledger.all("upkeep")[0]
+  ledger.save("upkeep", { id: tires.id, paidFrom: "checking" })
+  assert.equal(visa.balance, 3000)
+  assert.equal(ledger.data.accounts.checking, 400)
+
+  ledger.destroy("upkeep", tires.id)
+  assert.equal(ledger.data.accounts.checking, 1000)
+})
+
+test("expenses from before your last check-in are already in your balances", () => {
+  const ledger = withExpenses()
+  const civic = ledger.all("assets").find(a => a.name === "Civic")
+  ledger.save("upkeep", { assetId: civic.id, date: "2024-03-01", name: "Brakes", amount: 400, paidFrom: "checking" })
+  assert.equal(ledger.data.accounts.checking, 1000)
+})
+
+test("a check-in absorbs an expense, so deleting it later doesn't change balances", () => {
+  const ledger = withExpenses()
+  const civic = ledger.all("assets").find(a => a.name === "Civic")
+  ledger.save("upkeep", { assetId: civic.id, date: today(), name: "Oil", amount: 80, paidFrom: "checking" })
+  assert.equal(ledger.data.accounts.checking, 920)
+
+  ledger.checkIn({ accounts: { checking: 900 } })
+  ledger.destroy("upkeep", ledger.all("upkeep")[0].id)
+  assert.equal(ledger.data.accounts.checking, 900)
+})
+
+test("expenses group by category and by account", () => {
+  const ledger = withExpenses()
+  const [civic, gym] = ledger.all("assets")
+  ledger.save("upkeep", { assetId: civic.id, date: "2026-11-01", name: "Oil", amount: 80, paidFrom: "cash" })
+  ledger.save("upkeep", { assetId: gym.id, date: "2026-11-02", name: "Membership", amount: 40, paidFrom: "cash" })
+  ledger.save("upkeep", { assetId: gym.id, date: "2026-12-02", name: "Membership", amount: 40, paidFrom: "checking" })
+
+  assert.deepEqual(ledger.expensesByCategory().map(t => [t.key, t.total]).sort(), [["health", 80], ["vehicle", 80]])
+  assert.deepEqual(ledger.expenses({ category: "health" }).map(e => e.date), ["2026-12-02", "2026-11-02"])
+  assert.deepEqual(ledger.expensesByAccount().map(t => [t.key, t.total]), [["cash", 120], ["checking", 40]])
+  assert.equal(ledger.accountName(`card:${card(ledger, "Visa").id}`), "Visa")
+})
+
+test("older things get a category", () => {
+  const ledger = new Ledger(new MemoryStorage())
+  ledger.import(JSON.stringify({ app: "payoff", assets: [{ id: "a", name: "Toyota Tacoma" }, { id: "b", name: "Guitar" }] }))
+  assert.deepEqual(ledger.all("assets").map(a => a.category), ["vehicle", "other"])
+})
+
+test("memberships count all the way to today in totals, without touching balances", () => {
+  const ledger = withExpenses()
+  const gym = ledger.all("assets").find(a => a.name === "Gym")
+  const start = new Date()
+  start.setMonth(start.getMonth() - 5)
+  const iso = start.toISOString().slice(0, 10)
+  ledger.save("upkeep", { assetId: gym.id, date: iso, name: "Membership", amount: 50, type: "membership", repeats: "monthly", paidFrom: "checking" })
+
+  assert.equal(ledger.upkeepSummary(gym.id).allTime, 300)
+  assert.equal(ledger.expenseSummary({ category: "health" }).count, 6)
+  assert.equal(ledger.expenses({ category: "health" }).length, 1)
+  assert.equal(ledger.data.accounts.checking, 1000)
+})

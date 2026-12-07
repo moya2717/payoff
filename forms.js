@@ -6,6 +6,7 @@
 // showWhen only appears when a choice above it calls for it.
 
 import { FREQUENCIES } from "./pay_schedule.js"
+import { CATEGORIES, ENTRY_TYPES, REPEATS } from "./upkeep.js"
 import { html, parseNumber, parseTypedDate, parseTypedMonth, showDate, showMonth } from "./helpers.js"
 
 const money = { type: "money", inputmode: "decimal", placeholder: "0.00" }
@@ -71,18 +72,26 @@ export const FORMS = {
   assets: {
     noun: "thing to track",
     fields: [
-      { name: "name", label: "Nickname", type: "text", placeholder: "Honda Civic, House, Boat…", required: true,
-        hint: "Anything you pay to keep running." }
+      { name: "name", label: "Nickname", type: "text", placeholder: "Honda Civic, House, Gym, Guitar…", required: true,
+        hint: "Anything you spend on to keep running, or to keep you going." },
+      { name: "category", label: "Category", type: "choice", default: "vehicle", wrap: true,
+        options: Object.fromEntries(Object.entries(CATEGORIES).map(([key, { one, emoji }]) => [key, `${emoji} ${one}`])) }
     ]
   },
 
   upkeep: {
-    noun: "maintenance",
+    noun: "expense",
     fields: [
       { name: "assetId", type: "hidden" },
-      { name: "date", label: "Date", type: "date", required: true },
-      { name: "name", label: "What was done", type: "text", placeholder: "Oil change, new tires, plumber…", required: true },
-      { name: "amount", label: "Cost", ...money, required: true },
+      { name: "date", label: "Date", type: "date", required: true, hint: "For something that repeats, when it started." },
+      { name: "name", label: "What was it", type: "text", placeholder: "Oil change, new tires, physical therapy…", required: true },
+      { name: "type", label: "Type", type: "choice", default: "routine", wrap: true, options: ENTRY_TYPES },
+      { name: "repeats", label: "Repeats", type: "choice", default: "once", wrap: true, options: REPEATS,
+        hint: "Memberships and subscriptions: Payoff counts every payment from the start date to today." },
+      { name: "endedOn", label: "Ended on", type: "date", showWhen: ["repeats", "weekly", "monthly", "yearly"], hint: "Leave blank if it's ongoing." },
+      { name: "amount", label: "Cost", ...money, required: true, hint: "For something that repeats, the cost each time." },
+      { name: "paidFrom", label: "Paid from", type: "choice", wrap: true, optional: true, options: context => context.accounts ?? [],
+        hint: "Optional. For anything since your last check-in, that balance updates too: a card's goes up, checking goes down." },
       { name: "notes", label: "Notes", type: "text", placeholder: "Mileage, shop, warranty…", hint: "Optional." }
     ]
   },
@@ -120,7 +129,8 @@ export const FORMS = {
   }
 }
 
-export function renderForm(kind, record = {}) {
+// context carries choices that depend on your data, like which cards you have.
+export function renderForm(kind, record = {}, context = {}) {
   const { noun, fields } = FORMS[kind]
   const editing = Boolean(record.id)
 
@@ -135,7 +145,7 @@ export function renderForm(kind, record = {}) {
       <input type="hidden" name="id" value="${record.id ?? ""}">
 
       <div class="fields">
-        ${fields.map((field, i) => renderField(field, record, fields, i === fields.length - 1))}
+        ${fields.map((field, i) => renderField(field, record, fields, i === fields.length - 1, context))}
       </div>
 
       ${editing ? html`<button type="button" class="danger wide" data-action="destroy" data-kind="${kind}" data-id="${record.id}">Delete ${noun}</button>` : ""}
@@ -233,22 +243,25 @@ export function readCheckIn(form) {
   return { balances, accounts }
 }
 
-function renderField(field, record, fields, isLast) {
+function renderField(field, record, fields, isLast, context = {}) {
   const value = record[field.name]
   const date = DATES[field.type]
 
   if (field.type === "hidden") return html`<input type="hidden" name="${field.name}" value="${value ?? ""}">`
 
   if (field.type === "choice") {
-    const current = value || field.default
+    const current = value || field.default || ""
+    const options = typeof field.options === "function" ? field.options(context) : field.options
+    const choices = Array.isArray(options) ? options : Object.entries(options).map(([value, label]) => ({ value, label }))
     return html`
       <div class="field">
         <span>${field.label}</span>
         <input type="hidden" name="${field.name}" value="${current}">
-        <div class="segmented compact" role="radiogroup" aria-label="${field.label}">
-          ${Object.entries(field.options).map(([key, label]) => html`
-            <button type="button" role="radio" aria-checked="${key === current}" data-action="choose" data-value="${key}">${label}</button>`)}
+        <div class="${field.wrap ? "chips" : "segmented compact"}" role="radiogroup" aria-label="${field.label}" ${field.optional ? html`data-optional` : ""}>
+          ${choices.map(choice => html`
+            <button type="button" role="radio" aria-checked="${choice.value === current}" data-action="choose" data-value="${choice.value}">${choice.label}</button>`)}
         </div>
+        ${field.hint ? html`<small>${field.hint}</small>` : ""}
       </div>
     `
   }

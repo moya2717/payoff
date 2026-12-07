@@ -3,7 +3,7 @@
 import { minimumCentsFor } from "./payoff_plan.js"
 import { html, money, percent, ordinal, monthYear } from "./helpers.js"
 import { DEFAULT_LATE_FEE } from "./card_status.js"
-import { hpBar, trophyShelf } from "./trophies.js"
+import { creditGauge, overallGauge, trophyShelf } from "./trophies.js"
 
 export function renderCards(ledger) {
   const cards = [...ledger.bosses].sort((a, b) => (Number(b.apr) || 0) - (Number(a.apr) || 0))
@@ -14,6 +14,7 @@ export function renderCards(ledger) {
     <section class="summary">
       <p class="eyebrow">Total card debt</p>
       <h2>${money(ledger.debtTotal)}</h2>
+      ${overallGauge(ledger.all("cards"))}
     </section>
 
     ${ledger.all("cards").length ? checkIn(ledger) : ""}
@@ -63,8 +64,7 @@ function card(card, status, isBoss) {
         <small>${details}</small>
         ${dueLine(status)}
         ${card.promoEndsOn ? html`<small class="promo">${percent(card.promoApr)} promo until ${monthYear(new Date(`${card.promoEndsOn}T00:00:00`))}</small>` : ""}
-        ${hpBar(card)}
-        ${utilization(card)}
+        ${creditGauge(card)}
       </div>
       <span class="amount">${money(card.balance)}</span>
     </li>
@@ -101,12 +101,3 @@ export function lateAdvice(card, status) {
 
 function dayMonth(date) { return date.toLocaleDateString("en-US", { month: "short", day: "numeric" }) }
 function weekdayDate(date) { return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) }
-
-// Using over 30% of a limit starts to hurt your credit score.
-function utilization(card) {
-  if (!card.creditLimit) return ""
-  const used = Math.min(100, Math.round(card.balance / card.creditLimit * 100))
-  const level = used > 75 ? "bad" : used > 30 ? "warn" : "good"
-
-  return html`<small class="limit ${level}">${used}% of ${money(card.creditLimit, { whole: true })} limit used</small>`
-}

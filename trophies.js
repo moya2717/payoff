@@ -5,15 +5,40 @@
 import { html, money, monthYear } from "./helpers.js"
 import { parseDate } from "./pay_schedule.js"
 
-// A boss's health is how much of its starting balance is left.
-export function hpBar(card) {
-  const start = Number(card.startBalance) || Number(card.balance) || 0
-  const left = start > 0 ? Math.max(0, Math.min(100, (Number(card.balance) || 0) / start * 100)) : 0
-  const level = left > 66 ? "high" : left > 33 ? "mid" : "low"
+// How much of the credit line a card is using, on its way down to 0%.
+// Under 30% is good for your credit score; over 75% hurts it. Without a
+// limit, it shows how much of the starting balance is left instead.
+export function creditGauge(card) {
+  const balance = Number(card.balance) || 0
+  const limit = Number(card.creditLimit) || 0
 
+  if (limit > 0) {
+    const used = Math.min(100, balance / limit * 100)
+    const level = used > 75 ? "bad" : used > 30 ? "warn" : "good"
+    return html`
+      <div class="gauge ${level}" role="meter" aria-label="${card.name}: credit used" aria-valuenow="${Math.round(used)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${used}%"></span></div>
+      <small class="gauge-label ${level}">${Math.round(used)}% of ${money(limit, { whole: true })} limit used${used > 30 ? ` · under 30% helps your score` : ""}</small>
+    `
+  }
+
+  const start = Number(card.startBalance) || balance
+  const left = start > 0 ? Math.min(100, balance / start * 100) : 0
   return html`
-    <div class="hp ${level}" role="meter" aria-label="${card.name} health" aria-valuenow="${Math.round(left)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${left}%"></span></div>
-    <small class="hp-label">❤️ ${Math.ceil(left)}% HP${start > card.balance ? html` · ${money(start - card.balance, { whole: true })} knocked out` : ""}</small>
+    <div class="gauge" role="meter" aria-label="${card.name}: balance left" aria-valuenow="${Math.round(left)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${left}%"></span></div>
+    <small class="gauge-label">${Math.round(left)}% of the starting balance left · add the credit limit to track usage</small>
+  `
+}
+
+// All your cards together: total credit used.
+export function overallGauge(cards) {
+  const withLimits = cards.filter(card => Number(card.creditLimit) > 0)
+  if (withLimits.length === 0) return ""
+  const limit = withLimits.reduce((sum, card) => sum + Number(card.creditLimit), 0)
+  const used = Math.min(100, withLimits.reduce((sum, card) => sum + (Number(card.balance) || 0), 0) / limit * 100)
+  const level = used > 75 ? "bad" : used > 30 ? "warn" : "good"
+  return html`
+    <div class="gauge ${level}" role="meter" aria-label="Total credit used" aria-valuenow="${Math.round(used)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${used}%"></span></div>
+    <small class="gauge-label">${Math.round(used)}% of ${money(limit, { whole: true })} total credit used</small>
   `
 }
 
@@ -31,7 +56,7 @@ export function bossPanel(plan) {
           <strong>⚔️ ${boss.name}</strong>
           <span class="amount">${money(boss.balance)}</span>
         </div>
-        ${hpBar(boss)}
+        ${creditGauge(boss)}
         <small>${defeatOn ? `Defeated by ${monthYear(defeatOn)} at this pace. Every extra dollar hits this one.` : "Every extra dollar hits this one."}</small>
       </div>
     </section>
