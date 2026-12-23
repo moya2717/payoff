@@ -27,7 +27,21 @@ export function renderCards(ledger) {
       <p class="note">Payments you check off on the Paychecks tab lower these balances. Check in when a statement arrives to catch interest and new charges.</p>
     </section>
 
+    ${plan ? lowerRate() : ""}
+
     ${ledger.all("cards").length ? trophyShelf(ledger) : ""}
+  `
+}
+
+function lowerRate() {
+  return html`
+    <section class="card-panel checkin">
+      <div>
+        <strong>Would a lower rate help?</strong>
+        <small>Try out a balance transfer, or a lower APR on a card you have.</small>
+      </div>
+      <button class="secondary" data-action="offer">Try it</button>
+    </section>
   `
 }
 

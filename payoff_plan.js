@@ -34,8 +34,11 @@ export class PayoffPlan {
   // paidNow is what you've already paid toward cards this month, and minimumsLeft
   // is what's still due on the minimums you've started ({ cardId: dollars }, 0
   // when paid). Balances already reflect it, so the first month only plans the rest.
-  constructor({ cards, monthlyPayment, strategy = "avalanche", startOn = new Date(), rollover = true, extras = [], charges = true, paidNow = 0, minimumsLeft = {}, pastDue = {} }) {
-    this.cards = cards.filter(card => toCents(card.balance) > 0)
+  constructor(options) {
+    const { cards, monthlyPayment, strategy = "avalanche", startOn = new Date(), rollover = true, extras = [], charges = true, paidNow = 0, minimumsLeft = {}, pastDue = {} } = options
+    this.options = options
+    // A card whose whole balance moved elsewhere stays: you might still be charging on it.
+    this.cards = cards.filter(card => toCents(card.balance) > 0 || card.movedOut)
     this.strategy = STRATEGIES[strategy] ? strategy : "avalanche"
     this.startOn = firstOfMonth(startOn)
     this.rollover = rollover
@@ -99,6 +102,18 @@ export class PayoffPlan {
       const leftover = this.promoLeftovers.get(card.id)
       return leftover ? [{ card, endsOn: promoEndFor(card), remaining: leftover / 100 }] : []
     })
+  }
+
+  // The same money, month for month, with something else changed: "what if this
+  // card's balance sat on a 0% card instead?"
+  with(changes) {
+    return new PayoffPlan({ ...this.options, monthlyPayment: index => this.regularMoneyIn(index), ...changes })
+  }
+
+  // What a month sends to cards before windfalls, counting what's already been paid.
+  regularMoneyIn(index) {
+    const cents = index > 0 ? Math.max(toCents(this.paymentFor(index)), this.minimumsTotal) : this.budgetCents + this.paidNowCents - (this.extras.get(0) ?? 0)
+    return cents / 100
   }
 
   // The month's payment plus its windfalls. Never less than the minimums: those

@@ -47,6 +47,10 @@ Your data never leaves your phone.
   focus card the month they arrive.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
+- **Would a lower rate help?** (Cards tab): type in a balance transfer offer, or a
+  lower APR on a card you keep, and get a yes, a no, or "too close to call". It
+  counts the fee, what's left when the promo ends, and the rate after that, picks
+  the card the offer helps most, and never changes your cards or your plan.
 - **New charges**: enter what you still put on each card, and see what it costs you.
 - **Savings first**: savings goals come out before bills and cards. "What if I
   only saved…" shows what moving the difference to your focus card would save,
@@ -131,6 +135,7 @@ one-person framework"):
 - **Rich domain models.** The business logic lives in models that know nothing
   about the DOM:
   - `payoff_plan.js`: the payoff simulation (pure math, whole cents).
+  - `rate_offer.js`: what a balance transfer or a lower APR would really save.
   - `ledger.js`: your data, the budget math, check-offs (each payment remembers
     exactly what it changed, so undo is exact), and saving/backups.
   - `card_status.js`: paid up, coming due, or late, from a card's last payment.
@@ -160,13 +165,14 @@ file to GitHub at once and nothing can land in the wrong place.
 ```
 index.html, app.css     the page shell, tab bar, and iOS-style look
 app.js                  wires the Ledger to the page
-ledger.js, payoff_plan.js, pay_schedule.js,
+ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
 calendar.js, upkeep.js, pdf_document.js,
 expense_report.js
                         the business logic (models, all tested)
 plan.js, paychecks.js, cards.js, budget.js,
 maintenance.js, more.js one render function per screen (views)
+lower_rate.js           the answer to "would a lower rate help?"
 trophies.js             bosses, trophy shelf, and the monthly recap
 charts.js               small SVG charts
 forms.js                add/edit forms, built from field lists
@@ -185,5 +191,10 @@ interest daily, including the days before you pay, so expect to pay somewhat mor
 than shown and finish a little later. Update balances from each statement.
 Minimums are held at the amount you enter (or estimated as 1% + interest, at least
 $25), which is conservative: real minimums shrink as balances fall.
+
+A lower-rate check runs the plan twice, with the same money every month, and
+compares interest plus the fee. Savings of less than $25, or less than a month of
+the interest the offer would save, are too close to call: a transfer can easily
+take that long to go through.
 
 This is a planning tool, not financial advice.

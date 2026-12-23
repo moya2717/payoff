@@ -11,8 +11,9 @@ import { renderBudget } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
 import { renderSavingsWhatIf } from "./budget.js"
-import { renderForm, readForm, renderPaymentForm, renderCheckIn, readCheckIn } from "./forms.js"
-import { parseNumber, typeDate, money } from "./helpers.js"
+import { renderForm, readForm, renderPaymentForm, renderCheckIn, readCheckIn, renderOfferForm } from "./forms.js"
+import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
+import { html, parseNumber, typeDate, money } from "./helpers.js"
 import { renderRecap } from "./trophies.js"
 import { buildExpenseReport } from "./expense_report.js"
 import { buildBudgetReport } from "./budget_report.js"
@@ -96,6 +97,11 @@ const actions = {
     dialog.showModal()
   },
 
+  offer() {
+    dialog.innerHTML = renderOfferForm(ledger.plan().cards)
+    dialog.showModal()
+  },
+
   strategy: ({ strategy }) => ledger.update({ strategy }),
 
   // A tap-button choice in a form; shows the fields that go with it.
@@ -109,6 +115,7 @@ const actions = {
     button.form.querySelectorAll(`[data-show-when="${input.name}"]`).forEach(dependent => {
       dependent.hidden = !dependent.dataset.showValues.split(" ").includes(input.value)
     })
+    if (button.form.dataset.kind === "offer") answerOffer(button.form)
   },
 
   asset({ id }) {
@@ -205,6 +212,8 @@ dialog.addEventListener("submit", event => {
   event.preventDefault()
   const form = event.target
   const { kind } = form.dataset
+  if (kind === "offer") return showAnswer(form)
+
   const { record, error, ...checkIn } = kind === "checkin" ? readCheckIn(form) : readForm(form)
 
   if (error) {
@@ -244,6 +253,23 @@ main.addEventListener("input", event => {
   if (!event.target.matches("[data-savings-whatif]")) return
   main.querySelector("[data-savings-result]").innerHTML = renderSavingsWhatIf(ledger, parseNumber(event.target.value))
 })
+
+// "Would a lower rate help?" answers as you type, too. Nothing gets saved.
+dialog.addEventListener("input", event => {
+  if (event.target.form?.dataset.kind === "offer") answerOffer(event.target.form)
+})
+
+function answerOffer(form, ifIncomplete = () => waitingForOffer) {
+  const { record, error } = readForm(form)
+  form.querySelector("[data-offer-result]").innerHTML = error ? ifIncomplete(error) : renderRateOffer(ledger, record)
+}
+
+// Tapping Check puts the keyboard away and brings the answer into view.
+function showAnswer(form) {
+  answerOffer(form, error => html`<p class="error">${error}</p>`)
+  document.activeElement.blur()
+  form.querySelector("[data-offer-result]").scrollIntoView({ behavior: "smooth", block: "start" })
+}
 
 // Dates are typed as digits; slashes appear as you go.
 document.addEventListener("input", event => {

@@ -1,4 +1,4 @@
-// One <dialog>, eight kinds of records, plus checking off a payment and the monthly check-in. Each kind is described by its fields;
+// One <dialog>, eight kinds of records, plus checking off a payment, the monthly check-in, and trying out a lower rate. Each kind is described by its fields;
 // the form is built from that description, so adding a field is one line.
 //
 // Everything is typed on the number pad or tapped. No wheels, no pickers:
@@ -7,11 +7,13 @@
 
 import { FREQUENCIES } from "./pay_schedule.js"
 import { CATEGORIES, ENTRY_TYPES, REPEATS } from "./upkeep.js"
+import { waitingForOffer } from "./lower_rate.js"
 import { html, parseNumber, parseTypedDate, parseTypedMonth, showDate, showMonth } from "./helpers.js"
 
 const money = { type: "money", inputmode: "decimal", placeholder: "0.00" }
 const rate = { type: "rate", inputmode: "decimal", placeholder: "0.00" }
 const day = { type: "day", inputmode: "numeric", placeholder: "1–31" }
+const months = { type: "months", inputmode: "numeric", placeholder: "18" }
 
 const DATES = {
   date: { placeholder: "MM/DD/YYYY", show: showDate, parse: parseTypedDate, example: "09/01/2027" },
@@ -110,6 +112,23 @@ export const FORMS = {
     ]
   },
 
+  // An offer you're thinking about. Tried out, never saved.
+  offer: {
+    noun: "offer",
+    fields: [
+      { name: "kind", label: "What's the offer?", type: "choice", default: "transfer", options: { transfer: "Balance transfer", lower: "Lower APR" } },
+      { name: "cardId", label: "Which card?", type: "choice", wrap: true, options: context => context.cards },
+      { name: "rate", label: "New rate (%)", ...rate, required: true, showWhen: ["kind", "transfer"] },
+      { name: "months", label: "Months it lasts", ...months, required: true, showWhen: ["kind", "transfer"] },
+      { name: "laterApr", label: "APR after that (%)", ...rate, required: true, showWhen: ["kind", "transfer"] },
+      { name: "fee", label: "Transfer fee (%)", ...rate, required: true, showWhen: ["kind", "transfer"], hint: "Often 3% to 5%." },
+      { name: "amount", label: "Most you can move", ...money, placeholder: "All of it", showWhen: ["kind", "transfer"], hint: "The fee uses up some of the new limit." },
+      { name: "minimumPayment", label: "New card's minimum", ...money, placeholder: "Estimated", showWhen: ["kind", "transfer"] },
+      { name: "lowerRate", label: "New APR (%)", ...rate, required: true, showWhen: ["kind", "lower"] },
+      { name: "lowerMonths", label: "Months it lasts", ...months, placeholder: "For good", showWhen: ["kind", "lower"] }
+    ]
+  },
+
   cards: {
     noun: "credit card",
     fields: [
@@ -186,6 +205,29 @@ export function renderPaymentForm(step, { tracksChecking = false, today }) {
 
       ${step.payment ? html`<button type="button" class="danger wide" data-action="undo-payment" data-key="${step.key}">${received ? "Not received yet" : "Not paid yet"}</button>` : ""}
       ${editKind ? html`<button type="button" class="secondary wide" data-action="edit" data-kind="${editKind}" data-id="${step.refId}">Edit ${step.type === "bill" ? "bill" : "card"} details</button>` : ""}
+    </form>
+  `
+}
+
+// Type in an offer, and the answer shows up under it as you go.
+export function renderOfferForm(cards) {
+  const { fields } = FORMS.offer
+  const names = cards.map(card => ({ value: card.id, label: card.name }))
+  const context = { cards: names.length > 1 ? [{ value: "", label: "Whichever helps most" }, ...names] : [{ ...names[0], value: "" }] }
+
+  return html`
+    <form method="dialog" data-kind="offer" novalidate>
+      <header>
+        <button type="button" class="link" data-action="close-dialog">Close</button>
+        <h2>Lower-rate check</h2>
+        <button type="submit" class="link strong">Check</button>
+      </header>
+
+      <div class="fields">
+        ${fields.map((field, i) => renderField(field, {}, fields, i === fields.length - 1, context))}
+      </div>
+
+      <div data-offer-result aria-live="polite">${waitingForOffer}</div>
     </form>
   `
 }
@@ -318,6 +360,9 @@ export function readForm(form) {
       if (number !== null && number < 0) return { error: `${field.label} can't be negative.` }
       if (field.type === "day" && number !== null && (number < 1 || number > 31 || !Number.isInteger(number))) {
         return { error: `${field.label} should be a whole number from 1 to 31.` }
+      }
+      if (field.type === "months" && number !== null && (number < 1 || !Number.isInteger(number))) {
+        return { error: `${field.label} should be a whole number, like 18.` }
       }
       if (field.type === "rate" && number !== null && number > 100) return { error: `${field.label} looks too high. Enter it as a percent, like 24.99.` }
       record[field.name] = number
