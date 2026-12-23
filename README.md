@@ -74,7 +74,7 @@ Your data never leaves your phone.
 - **Nicknames**: name every income, bill, card, and expense however you like.
 - **Calendar reminders**: export 12 months of paydays, bill due dates, and card
   payments (with the plan's exact amounts) to the iPhone Calendar, with alerts.
-- **Avalanche or Snowball**: highest APR first (cheapest) or smallest balance
+- **Avalanche or Snowball**: highest APR first (usually cheapest) or smallest balance
   first (quickest wins), with the dollar difference between them.
 - **0% promo awareness**: promo cards get only their minimum until the promo ends,
   and you're warned if a balance will still be left when the rate jumps.
@@ -180,8 +180,9 @@ manifest.webmanifest    Home Screen app settings
 
 Each month every card gets its minimum, then all remaining money goes to the
 focus card. When a card is paid off, its payment rolls to the next one. Interest
-is APR ÷ 12 on the balance left after payment. Real cards compound daily, so
-treat the numbers as close estimates, and update balances from each statement.
+is APR ÷ 12 on the balance left after payment. Real cards charge
+interest daily, including the days before you pay, so expect to pay somewhat more
+than shown and finish a little later. Update balances from each statement.
 Minimums are held at the amount you enter (or estimated as 1% + interest, at least
 $25), which is conservative: real minimums shrink as balances fall.
 

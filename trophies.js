@@ -134,7 +134,7 @@ export function renderRecap(recap, { isCurrent }) {
       </div>
 
       <dl class="recap-stats">
-        <div><dt>Debt down</dt><dd>${recap.debtDown === null ? "—" : money(recap.debtDown, { whole: true })}</dd></div>
+        <div><dt>Debt ${recap.debtDown < 0 ? "up" : "down"}</dt><dd>${recap.debtDown === null ? "—" : money(Math.abs(recap.debtDown), { whole: true })}</dd></div>
         <div><dt>Days closer</dt><dd>⏩ ${recap.days}</dd></div>
         <div><dt>Interest dodged</dt><dd>${money(recap.interest, { whole: true })}</dd></div>
         <div><dt>Streak</dt><dd>🔥 ${recap.streak}</dd></div>
@@ -142,7 +142,7 @@ export function renderRecap(recap, { isCurrent }) {
 
       ${recap.defeated.map(card => html`<p class="recap-line">⚔️ <strong>${card.name}</strong> defeated. ${money(card.startBalance, { whole: true })} gone for good.</p>`)}
       ${recap.badges.length ? html`<p class="recap-line">${recap.badges.map(badge => html`<span class="chip">${badge.emoji} ${badge.name}</span>`)}</p>` : ""}
-      <p class="recap-line">${recap.missed ? `${recap.missed} missed ${recap.missed === 1 ? "payment" : "payments"}, caught up. Next month's a clean slate.` : "✓ No missed payments."}</p>
+      <p class="recap-line">${recap.stillLate ? `⚠️ ${recap.stillLate} missed ${recap.stillLate === 1 ? "payment" : "payments"} still to catch up. It's first on your current paycheck.` : recap.missed ? `${recap.missed} missed ${recap.missed === 1 ? "payment" : "payments"}, caught up. Next month's a clean slate.` : "✓ No missed payments."}</p>
 
       <button type="button" class="primary wide" data-action="close-dialog">${recap.paid > 0 ? "Nice!" : "Let's go"}</button>
     </form>

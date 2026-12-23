@@ -117,7 +117,7 @@ function alerts(plan, ledger) {
     const months = plan.paysOff ? plan.monthsToFreedom - without.monthsToFreedom : null
     messages.push(html`<div class="alert bad"><strong>New charges add ${money(plan.chargesTotal)} of fresh debt every month.</strong> ${
       months === null
-        ? html`They're why you can't get ahead. Without them you'd be debt-free by ${monthYear(without.debtFreeOn)}.`
+        ? without.paysOff ? html`They're why you can't get ahead. Without them you'd be debt-free by ${monthYear(without.debtFreeOn)}.` : ""
         : months > 0
           ? html`Without them you'd be out <strong>${duration(months)} sooner</strong> and pay ${money(plan.totalInterest - without.totalInterest, { whole: true })} less interest.`
           : ""} Cut that spending, or add it to your Budget tab and pay with debit.</div>`)
@@ -157,7 +157,7 @@ function strategyPicker(plan, alternative) {
 
 function thisMonth(plan, ledger) {
   const payments = [...plan.thisMonth].sort((a, b) => (a.card.dueDay || 99) - (b.card.dueDay || 99))
-  const focus = focusCard(plan)
+  const focus = plan.focusIn(0)
   const paid = ledger.paidToCardsIn()
 
   return html`
@@ -165,7 +165,7 @@ function thisMonth(plan, ledger) {
       <h3>${plan.paidNow > 0 ? "Still to pay this month" : "Pay this month"}</h3>
       <ul class="list">
         ${payments.map(({ card, amount, rate }) => {
-          const minimum = paid.minimums.includes(card.id) ? 0 : minimumCentsFor(card) / 100
+          const minimum = paid.minimumsLeft[card.id] ?? minimumCentsFor(card) / 100
           const paysOff = amount > 0 && amount >= card.balance
           const isFocus = card.id === focus?.id
           const sent = paid.byCard.get(card.id)
@@ -198,13 +198,9 @@ function reason(plan, card, { amount, minimum, paysOff, isFocus }) {
       ? `Highest rate, so every extra dollar goes here (${money(amount - minimum)} over the minimum).`
       : `Smallest balance, so every extra dollar goes here (${money(amount - minimum)} over the minimum).`
   }
+  if (plan.pastDueCents.has(card.id)) return "The missed payment and its late fee, plus this month's minimum."
   if (amount > minimum) return "Leftover money after the focus card is paid off."
   return "Minimum only. It gets the extra money once higher-priority cards are paid off."
-}
-
-function focusCard(plan) {
-  const extra = plan.thisMonth.filter(({ card, amount }) => amount > minimumCentsFor(card) / 100 && amount < card.balance)
-  return extra[0]?.card
 }
 
 function quickerWin(plan, alternative) {

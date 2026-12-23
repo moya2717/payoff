@@ -2,6 +2,7 @@
 // fixed bills, everyday spending, and one-time windfalls.
 
 import { PaySchedule, addDays } from "./pay_schedule.js"
+import { rateOn } from "./payoff_plan.js"
 import { html, money, percent, ordinal, monthYear, duration } from "./helpers.js"
 
 export function renderBudget(ledger) {
@@ -97,13 +98,14 @@ export function renderSavingsWhatIf(ledger, amount) {
 
   const freed = current - amount
   const base = ledger.plan()
-  const focus = base.focusIn(0) ?? base.cards[0]
+  const focus = base.focusIn(0) ?? base.topPriority
+  const rate = rateOn(focus, new Date())
   const once = ledger.plan(undefined, { extraNow: freed })
   const always = ledger.plan(undefined, { extraMonthly: freed })
   const months = base.paysOff && always.paysOff ? base.monthsToFreedom - always.monthsToFreedom : 0
 
   return html`
-    <p><strong>${money(freed)}</strong> more would go to <strong>${focus.name}</strong>, which charges ${percent(focus.apr)}. A savings account earns far less than that, so every dollar moved there works harder.</p>
+    <p><strong>${money(freed)}</strong> more would go to <strong>${focus.name}</strong>, which charges ${percent(rate)}${rate >= 5 ? ". A savings account earns far less than that, so every dollar moved there works harder." : " right now. Savings may be the better place for it until that rate goes up."}</p>
     <dl class="breakdown">
       <div><dt>Just this month</dt><dd>saves ${money(base.totalInterest - once.totalInterest)} interest</dd></div>
       <div><dt>Every month</dt><dd>saves ${money(base.totalInterest - always.totalInterest, { whole: true })}${months > 0 ? html`, ${duration(months)} sooner` : ""}</dd></div>

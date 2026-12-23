@@ -1,4 +1,4 @@
-import { test } from "node:test"
+import { test, mock } from "node:test"
 import assert from "node:assert/strict"
 import { Ledger } from "./ledger.js"
 
@@ -584,3 +584,172 @@ test("memberships count all the way to today in totals, without touching balance
   assert.equal(ledger.expenses({ category: "health" }).length, 1)
   assert.equal(ledger.data.accounts.checking, 1000)
 })
+
+// Keeping the screens in step with the math. The clock is set so the examples hold still.
+
+const on = (date, example) => () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date(`${date}T12:00:00`) })
+  try { example() } finally { mock.timers.reset() }
+}
+const household = ({ incomes, bills = [], spending = 0, cards }) => {
+  const ledger = new Ledger(new MemoryStorage())
+  incomes.forEach(income => ledger.save("incomes", { name: "Me", ...income }))
+  bills.forEach(([name, amount, dueDay]) => ledger.save("bills", { name, amount, dueDay }))
+  if (spending) ledger.save("spending", { name: "Everything", amount: spending })
+  cards.forEach(attributes => ledger.save("cards", attributes))
+  return ledger
+}
+const monthly = paycheck => ({ frequency: "monthly", paycheck, firstDay: 1 })
+const extrasOn = check => check.extras.map(({ card, amount }) => [card.name, amount])
+
+test("the plan never spends money the paychecks are holding for next month", on("2027-01-04", () => {
+  const ledger = household({
+    incomes: [{ frequency: "biweekly", paycheck: 2000, payday: "2027-01-08" }],
+    bills: [["Rent", 1900, 5], ["Car", 700, 7]],
+    spending: 600,
+    cards: [{ name: "Visa", balance: 30000, apr: 24, minimumPayment: 250, dueDay: 20 }]
+  })
+  const plan = ledger.plan()
+
+  for (let i = 0; i < 6; i++) {
+    const checks = ledger.checksIn(new Date(2027, i, 1))
+    const sent = checks.reduce((sum, check) => sum + check.send, 0)
+    assert.equal(plan.months[i].paidCents, Math.round((sent + 250) * 100))
+  }
+}))
+
+test("a card that's almost gone gets what it owes, and the next card gets the rest", on("2027-01-04", () => {
+  const ledger = household({
+    incomes: [monthly(785)],
+    cards: [{ name: "Hot", balance: 200, apr: 30, minimumPayment: 25, dueDay: 20 }, { name: "Cool", balance: 3000, apr: 12, minimumPayment: 60, dueDay: 22 }]
+  })
+  const [check] = ledger.checksIn()
+  assert.deepEqual(extrasOn(check), [["Hot", 175], ["Cool", 525]])
+
+  // Paying one keeps the other on the list.
+  const [toHot] = ledger.checklist(check).filter(step => step.type === "extra")
+  ledger.markDone(toHot)
+  const after = ledger.checklist(ledger.checksIn()[0]).filter(step => step.type === "extra")
+  assert.deepEqual(after.map(step => [step.name, step.amount, step.owed]), [["Extra to Hot", 175, 0], ["Extra to Cool", 525, 525]])
+}))
+
+test("the last card is never sent more than it owes", on("2027-01-04", () => {
+  const ledger = household({ incomes: [monthly(2000)], cards: [{ name: "Last", balance: 300, apr: 20, minimumPayment: 25, dueDay: 20 }] })
+  ledger.checkIn({ accounts: { checking: 2000 } })
+  const [check] = ledger.checksIn()
+
+  assert.deepEqual(extrasOn(check), [["Last", 275]])
+  assert.equal(check.spare, 1700)
+  assert.equal(ledger.safeToSpend().amount, 1700)
+}))
+
+test("paychecks send the amount you chose for cards, not everything left over", on("2027-01-04", () => {
+  const ledger = household({ incomes: [monthly(3000)], cards: [{ name: "Visa", balance: 9000, apr: 24, minimumPayment: 200, dueDay: 20 }] })
+  ledger.update({ debtPayment: 800 })
+  const [check] = ledger.checksIn()
+
+  assert.deepEqual(extrasOn(check), [["Visa", 600]])
+  assert.equal(check.spare, 2200)
+}))
+
+test("safe to spend leaves alone what an earlier check held back", on("2027-01-15", () => {
+  const ledger = household({
+    incomes: [{ frequency: "weekly", paycheck: 500, payday: "2027-01-01" }],
+    bills: [["Insurance", 400, 16], ["Rent", 800, 23]],
+    cards: [{ name: "Visa", balance: 3000, apr: 20, minimumPayment: 25, dueDay: 2 }]
+  })
+  // Jan 8 held 200 and this check holds 100, because Jan 22 is 300 short.
+  ledger.checkIn({ accounts: { checking: 700 } })
+  assert.equal(ledger.safeToSpend().owed, 700)
+  assert.equal(ledger.safeToSpend().amount, 0)
+}))
+
+test("raising the minimum from a new statement isn't a missed payment", on("2026-12-29", () => {
+  const ledger = household({ incomes: [monthly(3000)], cards: [{ name: "Visa", balance: 5000, apr: 24, minimumPayment: 90, dueDay: 22, lastPaymentOn: "2026-12-20", lastPaymentAmount: 90 }] })
+  const visa = card(ledger, "Visa")
+
+  ledger.save("cards", { id: visa.id, minimumPayment: 95 })
+  assert.equal(ledger.lateCards().length, 0)
+
+  // Typing in the new minimum and the last payment together works too.
+  const typed = household({ incomes: [monthly(3000)], cards: [{ name: "Visa", balance: 5000, apr: 24, minimumPayment: 90, dueDay: 22 }] })
+  typed.save("cards", { id: card(typed, "Visa").id, minimumPayment: 95, lastPaymentOn: "2026-12-20", lastPaymentAmount: 90 })
+  assert.equal(typed.lateCards().length, 0)
+}))
+
+test("part of a missed payment leaves you behind; all of it catches up, and the late fee isn't progress", on("2026-12-23", () => {
+  const ledger = household({ incomes: [monthly(3000)], cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90, dueDay: 20, lastPaymentOn: "2026-11-18", lastPaymentAmount: 90 }] })
+  const visa = card(ledger, "Visa")
+  const catchUp = () => ledger.checklist(ledger.currentCheck()).find(step => step.type === "pastdue")
+
+  ledger.markDone({ ...catchUp(), amount: 10 })
+  assert.equal(ledger.lateCards().length, 1)
+  assert.equal(catchUp().owed, 110)
+
+  ledger.markDone({ ...catchUp(), amount: 120 })
+  assert.equal(ledger.lateCards().length, 0)
+  assert.equal(visa.balance, 2910)
+
+  ledger.undo(catchUp().key)
+  assert.equal(visa.balance, 3000)
+  assert.equal(ledger.lateCards()[0].status.payNow, 120)
+}))
+
+test("part of a minimum still owes the rest, everywhere", on("2027-01-04", () => {
+  const ledger = household({ incomes: [monthly(1000)], cards: [{ name: "Hot", balance: 3000, apr: 29, minimumPayment: 90, dueDay: 20 }, { name: "Cool", balance: 3000, apr: 12, minimumPayment: 90, dueDay: 22 }] })
+  const step = ledger.checklist(ledger.currentCheck()).find(step => step.name === "Cool minimum")
+  ledger.markDone({ ...step, amount: 20 })
+
+  assert.equal(ledger.statusFor(card(ledger, "Cool")).amount, 70)
+  assert.equal(ledger.plan().thisMonth.find(p => p.card.name === "Cool").amount, 70)
+  assert.equal(ledger.checklist(ledger.currentCheck()).find(s => s.key === step.key).owed, 70)
+}))
+
+test("adding or deleting a card isn't progress, and doesn't erase any", on("2027-01-04", () => {
+  const ledger = household({ incomes: [], cards: [{ name: "A", balance: 5000, apr: 20, minimumPayment: 100 }] })
+  ledger.markDone({ key: "extra:a", type: "extra", refId: card(ledger, "A").id, name: "Extra", amount: 2000 })
+
+  ledger.save("cards", { name: "B", balance: 1500, apr: 20, minimumPayment: 40 })
+  assert.equal(ledger.progress.paid, 2000)
+  assert.equal(ledger.recap().debtDown, 2000)
+
+  ledger.destroy("cards", card(ledger, "B").id)
+  assert.equal(ledger.progress.paid, 2000)
+  assert.equal(ledger.recap().debtDown, 2000)
+}))
+
+test("the recap says so when debt grew or a payment is still missed", on("2027-01-20", () => {
+  const ledger = household({ incomes: [], cards: [{ name: "A", balance: 5000, apr: 20, minimumPayment: 100, dueDay: 10, lastPaymentOn: "2026-12-08", lastPaymentAmount: 100 }] })
+  ledger.checkIn({ balances: { [card(ledger, "A").id]: 5400 } })
+
+  assert.equal(ledger.recap().debtDown, -400)
+  assert.equal(ledger.recap().stillLate, 1)
+}))
+
+test("paying this month's minimum never makes the plan look worse than minimums only", on("2027-01-04", () => {
+  const ledger = household({ incomes: [], cards: [{ name: "A", balance: 3000, apr: 24, minimumPayment: 100, dueDay: 20 }] })
+  ledger.markDone({ key: "card:a", type: "card", refId: card(ledger, "A").id, name: "A minimum", amount: 100, check: "2027-01-01" })
+
+  assert.equal(ledger.minimumsOnlyPlan().totalInterest, ledger.plan().totalInterest)
+}))
+
+test("a minimum checked off early counts for the due date on its line, and extra money doesn't undo it", on("2027-01-01", () => {
+  const ledger = household({ incomes: [monthly(1000)], cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90, dueDay: 28 }] })
+  const visa = card(ledger, "Visa")
+  for (const step of ledger.checklist(ledger.currentCheck()).filter(step => step.refId)) ledger.markDone(step)
+
+  assert.equal(ledger.statusFor(visa).state, "paid")
+  assert.deepEqual(ledger.statusFor(visa).next, new Date(2027, 1, 28))
+}))
+
+test("payments checked off in an earlier version can still be undone", on("2027-01-04", () => {
+  const ledger = household({ incomes: [], cards: [{ name: "Visa", balance: 2910, apr: 24, minimumPayment: 90, dueDay: 20, lastPaymentOn: "2027-01-03", lastPaymentAmount: 90 }] })
+  const visa = card(ledger, "Visa")
+  ledger.data.payments.push({ key: "card:old", type: "card", refId: visa.id, name: "Visa minimum", amount: 90, on: "2027-01-03", check: "2027-01-01",
+    changes: { checking: 0, savings: 0, card: -90, lastPayment: { before: { on: "2026-12-18", amount: 90 }, after: { on: "2027-01-03", amount: 90 } } } })
+
+  ledger.undo("card:old")
+  assert.equal(visa.balance, 3000)
+  assert.equal(visa.lastPaymentOn, "2026-12-18")
+  assert.equal(ledger.statusFor(visa).state, "due")
+}))

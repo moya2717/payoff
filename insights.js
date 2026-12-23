@@ -19,7 +19,7 @@ export function budgetInsights(ledger, { now = new Date(), limit = 6 } = {}) {
   }
 
   if (plan?.paysOff) {
-    const minimums = ledger.minimumsOnlyPlan()
+    const minimums = ledger.minimumsOnlyPlan(now)
     const saved = minimums.paysOff ? minimums.totalInterest - plan.totalInterest : null
     add("good", `At this pace you're debt-free by ${monthYear(plan.debtFreeOn)}, paying ${dollars(plan.totalInterest, true)} in interest${saved > 1 ? `, ${dollars(saved, true)} less than paying only minimums` : ""}.`)
 

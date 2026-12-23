@@ -6,11 +6,11 @@
 //
 // Records are plain objects so they serialize cleanly for backups.
 
-import { PayoffPlan } from "./payoff_plan.js"
+import { PayoffPlan, minimumCentsFor } from "./payoff_plan.js"
 import { PaySchedule, Payroll, parseDate, firstOfMonth, addMonths, isoDate, startOfDay, daysBetween } from "./pay_schedule.js"
 import { PaycheckPlan } from "./paycheck_plan.js"
 import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
-import { paymentStatus, dueOnOrAfter } from "./card_status.js"
+import { paymentStatus, dueCovered, dueCoveredBy } from "./card_status.js"
 import { BADGES, newBadges, onTimeStreak, monthKey, nextMonth } from "./wins.js"
 
 const EMPTY = {
@@ -90,31 +90,47 @@ export class Ledger extends EventTarget {
   plan(strategy = this.strategy, { extraMonthly = 0, extraNow = 0, charges = true, from = new Date(), adjust = {} } = {}) {
     const extras = this.extraMoney(from).filter(item => !this.followsPaychecks || item.record)
     if (extraNow > 0) extras.push({ on: firstOfMonth(from), amount: extraNow })
-    const paid = this.paidToCardsIn(from)
 
     return new PayoffPlan({
-      cards: this.data.cards.map(card => adjust[card.id] ? { ...card, balance: round((Number(card.balance) || 0) + adjust[card.id]) } : card),
+      ...this.#cardsAsOf(from, adjust),
       monthlyPayment: this.followsPaychecks ? index => this.#cardMoneyIn(addMonths(from, index)) + extraMonthly : this.debtPayment + extraMonthly,
       strategy,
-      startOn: from,
       extras,
       charges,
-      paidNow: paid.total,
-      minimumsPaid: paid.minimums,
-      pastDue: Object.fromEntries(this.lateCards(from).map(({ card, status }) => [card.id, status.payNow]))
+      paidNow: this.paidToCardsIn(from).total
     })
   }
 
+  // Where every plan starts: what each card owes (a missed payment adds its
+  // late fee) and what still has to be paid this month.
+  #cardsAsOf(from, adjust = {}) {
+    const late = this.lateCards(from)
+    const fees = Object.fromEntries(late.map(({ card, status }) => [card.id, status.fees]))
+    const added = card => (adjust[card.id] ?? 0) + (fees[card.id] ?? 0)
+
+    return {
+      cards: this.data.cards.map(card => added(card) ? { ...card, balance: round((Number(card.balance) || 0) + added(card)) } : card),
+      startOn: from,
+      minimumsLeft: this.paidToCardsIn(from).minimumsLeft,
+      pastDue: Object.fromEntries(late.map(({ card, status }) => [card.id, status.payNow]))
+    }
+  }
+
+  // What a month's paychecks can really send to cards: money one month holds for
+  // the next one's bills counts in the month it's needed, not twice.
   // Paycheck math repeats a lot while planning, so remember it until data changes.
   #cardMoney = new Map()
   #cardMoneyIn(month) {
     const key = `${month.getFullYear()}-${month.getMonth()}`
-    if (!this.#cardMoney.has(key)) this.#cardMoney.set(key, this.paychecks(month).cardMoney)
+    if (!this.#cardMoney.has(key)) {
+      const paychecks = this.paychecks(month)
+      this.#cardMoney.set(key, round(paychecks.cardMoney - paychecks.heldForNextMonth + this.paychecks(addMonths(month, -1)).heldForNextMonth))
+    }
     return this.#cardMoney.get(key)
   }
 
-  minimumsOnlyPlan() {
-    return new PayoffPlan({ cards: this.data.cards, monthlyPayment: 0, rollover: false })
+  minimumsOnlyPlan(from = new Date()) {
+    return new PayoffPlan({ ...this.#cardsAsOf(from), monthlyPayment: 0, rollover: false })
   }
 
   // Windfalls you've entered plus extra paychecks, for the next year.
@@ -146,6 +162,29 @@ export class Ledger extends EventTarget {
     })
   }
 
+  // A month's checks, each with the cards its leftover goes to (extras). They
+  // follow the plan's order, so a card that's almost gone gets just what it owes
+  // and the next one gets the rest. Whatever the plan doesn't need is spare.
+  checksIn(month = new Date(), now = new Date()) {
+    const { checks } = this.paychecks(month)
+    const from = firstOfMonth(month) < firstOfMonth(now) ? firstOfMonth(month) : now
+    const index = (month.getFullYear() - from.getFullYear()) * 12 + month.getMonth() - from.getMonth()
+    const queue = (this.plan(this.strategy, { from }).months[index]?.extras ?? []).map(extra => ({ ...extra }))
+
+    for (const check of checks) {
+      check.spare = round(Math.max(0, check.send - this.#extrasPaid(check).reduce((sum, payment) => sum + payment.amount, 0)))
+      check.extras = queue.flatMap(waiting => {
+        const amount = round(Math.min(check.spare, waiting.amount))
+        waiting.amount = round(waiting.amount - amount)
+        check.spare = round(check.spare - amount)
+        return amount > 0 ? [{ card: waiting.card, amount }] : []
+      })
+    }
+    return checks
+  }
+
+  #extrasPaid(check) { return this.data.payments.filter(p => p.type === "extra" && p.check === isoDate(check.payday)) }
+
   // Due dates
 
   statusFor(card, now = new Date()) { return paymentStatus(card, now) }
@@ -157,19 +196,20 @@ export class Ledger extends EventTarget {
   // Late cards to catch up on now, plus catch-ups you've already paid (so
   // they stay checked off on their paycheck).
   #catchUps(now = new Date()) {
-    const paid = this.data.payments.filter(p => p.type === "pastdue").map(p => ({
-      record: this.find("cards", p.refId) ?? { id: p.refId, name: p.name },
-      key: p.key,
-      amount: p.amount,
-      on: parseDate(p.check),
-      due: parseDate(p.key.split(":")[2])
-    }))
     const late = this.lateCards(now).map(({ card, status }) => ({
       record: card,
       key: `pastdue:${card.id}:${isoDate(status.missed[0])}`,
       amount: status.payNow,
       on: startOfDay(now),
       due: status.missed[0]
+    }))
+    // Paying part of it leaves the rest still to pay.
+    const paid = this.data.payments.filter(p => p.type === "pastdue").map(p => ({
+      record: this.find("cards", p.refId) ?? { id: p.refId, name: p.name },
+      key: p.key,
+      amount: round(p.amount + (late.find(catchUp => catchUp.key === p.key)?.amount ?? 0)),
+      on: parseDate(p.check),
+      due: parseDate(p.key.split(":")[2])
     }))
     return [...paid, ...late.filter(catchUp => !paid.some(p => p.key === catchUp.key))]
   }
@@ -179,10 +219,10 @@ export class Ledger extends EventTarget {
   tracks(account) { return isSet(this.data.accounts[account]) }
   payment(key) { return this.data.payments.find(payment => payment.key === key) }
 
-  // Everything on a paycheck you can check off, in the order you'd pay it.
+  // Everything on a paycheck (from checksIn) you can check off, in the order you'd pay it.
   // Keys name the occurrence ("bill:<id>:2027-01-01"), so a payment stays
   // checked off no matter how the plan shifts around it.
-  checklist(check, focus = null) {
+  checklist(check) {
     const payday = isoDate(check.payday)
     const steps = [
       ...check.items.map(item => ({
@@ -194,14 +234,29 @@ export class Ledger extends EventTarget {
         item
       })),
       check.saving > 0 && { key: `savings:${payday}`, type: "savings", name: "Savings", amount: check.saving },
-      check.send > 0 && this.debtTotal > 0 && { key: `extra:${payday}`, type: "extra", refId: focus?.id ?? null, name: focus ? `Extra to ${focus.name}` : "Extra to your focus card", amount: check.send }
+      ...this.#extraSteps(check)
     ].filter(Boolean)
 
     return steps
       .map(step => ({ ...step, check: payday, payment: this.payment(step.key) }))
       .filter(step => step.amount > 0 || step.payment)
-      // Sending less than planned to the focus card leaves the rest still to send.
-      .map(step => ({ ...step, owed: !step.payment ? step.amount : step.type === "extra" ? round(Math.max(0, step.amount - step.payment.amount)) : 0 }))
+      .map(step => ({ ...step, owed: owedOn(step) }))
+  }
+
+  // Extra you've sent from this check, then extra still to send. Sending a card
+  // less than planned leaves the rest on the same line.
+  #extraSteps(check) {
+    const payday = isoDate(check.payday)
+    const paid = this.#extrasPaid(check)
+    const waiting = check.extras.filter(({ card }) => !paid.some(payment => payment.refId === card.id))
+
+    return [
+      ...paid.map(({ key, refId, name, amount }) => ({ key, type: "extra", refId, name, amount: round(amount + (check.extras.find(({ card }) => card.id === refId)?.amount ?? 0)) })),
+      ...waiting.map(({ card, amount }, i) => ({
+        key: i === 0 && !this.payment(`extra:${payday}`) ? `extra:${payday}` : `extra:${payday}:${card.id}`,
+        type: "extra", refId: card.id, name: `Extra to ${card.name}`, amount
+      }))
+    ]
   }
 
   receiptFor(check) {
@@ -223,16 +278,24 @@ export class Ledger extends EventTarget {
     if (type === "savings" && this.tracks("savings")) changes.savings = amount
 
     const card = CARD_PAYMENTS.includes(type) && this.find("cards", refId)
-    if (card) changes.card = -Math.min(amount, Math.max(0, Number(card.balance) || 0))
+    const minimum = card ? minimumCentsFor(card) / 100 : 0
+    const status = type === "pastdue" && card && paymentStatus(card)
+    const late = status?.state === "late" ? status : null
+    // The late fee gets paid too, but it was never part of the balance.
+    const fee = late ? Math.min(late.fees, Math.max(0, round(amount - late.pastDue))) : 0
+    if (card) changes.card = -Math.min(round(amount - fee), Math.max(0, Number(card.balance) || 0))
 
     // Catching up covers the due dates you missed, not the one coming up.
-    const late = type === "pastdue" && card && paymentStatus(card)
-    const covers = late?.state === "late" ? { amount: late.minimum, on: isoDate(late.missed.at(-1)) } : { amount, on }
+    // Anything less than what's past due and you're still behind.
+    const caughtUp = late && amount >= late.pastDue
+    const paidFor = type === "card" && card?.dueDay ? key.split(":")[2] : null
+    const covers = caughtUp ? { amount: late.minimum, on: isoDate(late.missed.at(-1)) } : late ? { amount, on: isoDate(late.missed[0]) } : { amount, on, paidFor }
 
     this.#apply(changes, refId, 1)
-    if (card) changes.lastPayment = this.#recordLastPayment(card, covers.amount, covers.on)
+    if (card) changes.lastPayment = this.#recordLastPayment(card, { ...covers, minimum })
     this.data.payments = this.data.payments.filter(payment => payment.key !== key)
     const entry = { key, type, refId, name, amount, on, check, changes }
+    if (type === "card") entry.short = round(Math.max(0, minimum - amount))
     this.data.payments.push(entry)
     if (card && changes.card < 0) entry.impact = this.#impactOf(card, -changes.card)
     this.#commit()
@@ -269,19 +332,25 @@ export class Ledger extends EventTarget {
 
   // A card's last payment says whether its due date is covered. Payments in
   // the same cycle add up, so a minimum plus an extra counts as one payment.
-  #recordLastPayment(card, amount, on) {
-    const before = { on: card.lastPaymentOn ?? null, amount: card.lastPaymentAmount ?? null }
-    const sameCycle = card.dueDay && before.on && +dueOnOrAfter(card.dueDay, parseDate(before.on)) === +dueOnOrAfter(card.dueDay, parseDate(on))
-    card.lastPaymentAmount = round((sameCycle ? Number(before.amount) || 0 : 0) + amount)
-    card.lastPaymentOn = sameCycle && before.on > on ? before.on : on
-    return { before, after: { on: card.lastPaymentOn, amount: card.lastPaymentAmount } }
+  // It remembers the minimum it was made for, since the next statement can raise it.
+  #recordLastPayment(card, { amount, on, minimum, paidFor = null }) {
+    const before = lastPaymentOf(card)
+    const covers = card.dueDay ? parseDate(paidFor) ?? dueCoveredBy(card.dueDay, parseDate(on)) : null
+    const covered = card.dueDay && before.on ? dueCovered(card) : null
+
+    if (covers && +covers === +covered) {
+      setLastPayment(card, { ...before, on: before.on > on ? before.on : on, amount: round((Number(before.amount) || 0) + amount), paidFor: isoDate(covers) })
+    } else if (!(covered > covers)) { // paying an older bill doesn't undo a newer one
+      setLastPayment(card, { on, amount, minimum, paidFor: covers && isoDate(covers) })
+    }
+    return { before, after: lastPaymentOf(card), covers: covers && isoDate(covers) }
   }
 
   #unrecordLastPayment(card, payment) {
-    const { before, after } = payment.changes.lastPayment
+    const { before, after, covers } = payment.changes.lastPayment
     if (card.lastPaymentOn === after.on && Number(card.lastPaymentAmount) === after.amount) {
-      Object.assign(card, { lastPaymentOn: before.on, lastPaymentAmount: before.amount })
-    } else if (card.dueDay && card.lastPaymentOn && +dueOnOrAfter(card.dueDay, parseDate(card.lastPaymentOn)) === +dueOnOrAfter(card.dueDay, parseDate(payment.on))) {
+      setLastPayment(card, before)
+    } else if (card.dueDay && card.lastPaymentOn && +dueCovered(card) === +(parseDate(covers) ?? dueCoveredBy(card.dueDay, parseDate(payment.on)))) {
       card.lastPaymentAmount = round(Math.max(0, (Number(card.lastPaymentAmount) || 0) - payment.amount))
     }
   }
@@ -295,13 +364,13 @@ export class Ledger extends EventTarget {
   }
 
   // What's gone to cards from this month's paychecks. The plan counts it as
-  // paid, so nothing is paid twice.
+  // paid, so nothing is paid twice. A minimum you only paid part of still owes the rest.
   paidToCardsIn(month = new Date()) {
     const prefix = isoDate(firstOfMonth(month)).slice(0, 7)
     const payments = this.data.payments.filter(p => CARD_PAYMENTS.includes(p.type) && (p.check ?? p.on)?.startsWith(prefix))
     return {
       total: round(payments.reduce((sum, p) => sum + p.amount, 0)),
-      minimums: payments.filter(p => p.type === "card").map(p => p.refId),
+      minimumsLeft: payments.filter(p => p.type === "card").reduce((left, p) => ({ ...left, [p.refId]: round((left[p.refId] ?? 0) + (p.short ?? 0)) }), {}),
       byCard: payments.reduce((map, p) => map.set(p.refId, round((map.get(p.refId) ?? 0) + p.amount)), new Map())
     }
   }
@@ -309,7 +378,7 @@ export class Ledger extends EventTarget {
   // The paycheck you're living on right now.
   currentCheck(now = new Date()) {
     const today = startOfDay(now)
-    const checks = [...this.paychecks(addMonths(today, -1)).checks, ...this.paychecks(today).checks]
+    const checks = [...this.checksIn(addMonths(today, -1), today), ...this.checksIn(today, today)]
     return checks.filter(check => check.payday <= today).at(-1) ?? null
   }
 
@@ -321,7 +390,7 @@ export class Ledger extends EventTarget {
     const check = this.currentCheck(now)
     if (!check) return { amount: checking, owed: 0, check: null }
 
-    const owed = round(this.checklist(check).reduce((sum, step) => sum + step.owed, 0) + (check.hold ?? 0))
+    const owed = round(this.checklist(check).reduce((sum, step) => sum + step.owed, 0) + check.reserve)
     return { amount: round(checking - owed), owed, check, received: Boolean(this.receiptFor(check).payment) }
   }
 
@@ -449,10 +518,12 @@ export class Ledger extends EventTarget {
     ]
     const misses = [
       ...this.data.payments.filter(p => p.type === "pastdue").map(p => p.key.split(":")[2]),
-      ...this.lateCards().map(({ status }) => isoDate(status.missed[0]))
+      ...this.#missedDates()
     ]
     return onTimeStreak({ activity, misses })
   }
+
+  #missedDates() { return this.lateCards().flatMap(({ status }) => status.missed.map(isoDate)) }
 
   get badges() {
     return BADGES.map(badge => ({ ...badge, earnedOn: this.data.badges[badge.id] ?? null }))
@@ -479,6 +550,7 @@ export class Ledger extends EventTarget {
       defeated: this.data.cards.filter(card => inMonth(card.paidOffOn)),
       badges: this.badges.filter(badge => inMonth(badge.earnedOn)),
       missed: this.data.payments.filter(p => p.type === "pastdue" && inMonth(p.key.split(":")[2])).length,
+      stillLate: this.#missedDates().filter(inMonth).length,
       streak: this.streak.current
     }
   }
@@ -511,7 +583,7 @@ export class Ledger extends EventTarget {
   // A paycheck with everything checked off, this month or last.
   #cleanSweep(now = new Date()) {
     if (!this.payroll.isDated || this.data.payments.length === 0) return false
-    const checks = [...this.paychecks(addMonths(now, -1)).checks, ...this.paychecks(now).checks]
+    const checks = [...this.checksIn(addMonths(now, -1), now), ...this.checksIn(now, now)]
     return checks.some(check => {
       const steps = this.checklist(check)
       return this.receiptFor(check).payment && steps.length > 0 && steps.every(step => step.payment)
@@ -534,12 +606,15 @@ export class Ledger extends EventTarget {
     return defeated
   }
 
-  // Each month's highest debt, for the monthly recap. Usually that's where the
-  // month started; a card added mid-month raises it, so it isn't counted as new debt.
-  #noteMonth() {
-    const month = monthKey(new Date())
-    const noted = this.data.history[month]?.debt ?? 0
-    this.data.history[month] = { debt: Math.max(noted, this.debtTotal) }
+  // Where each month's debt started, for the monthly recap.
+  #noteMonth() { this.data.history[monthKey(new Date())] ??= { debt: this.debtTotal } }
+
+  // A card you add brings debt you already had, and one you delete takes what it
+  // still owes with it. Neither is progress, so the starting points move too.
+  #shiftStart(amount) {
+    const noted = this.data.history[monthKey(new Date())]
+    this.data.startDebt = Math.max(0, round((Number(this.data.startDebt) || 0) + amount))
+    if (noted) noted.debt = Math.max(0, round(noted.debt + amount))
   }
 
   // Records
@@ -550,6 +625,8 @@ export class Ledger extends EventTarget {
   save(kind, attributes) {
     const existing = attributes.id && this.find(kind, attributes.id)
     if (existing && kind === "upkeep") this.#unspend(existing)
+    if (!existing && kind === "cards") this.#shiftStart(Number(attributes.balance) || 0)
+    if (kind === "cards") attributes = { ...attributes, ...this.#aboutLastPayment(existing, { ...existing, ...attributes }) }
     const record = existing ? Object.assign(existing, attributes) : { ...attributes, id: crypto.randomUUID() }
     if (!existing) this.data[kind].push(record)
     if (kind === "upkeep") this.#spend(record)
@@ -557,9 +634,20 @@ export class Ledger extends EventTarget {
     this.#commit()
   }
 
+  // When you type in a different last payment: the minimum it had to meet. If its
+  // due date has already passed, that's the minimum from before this edit, not
+  // the new statement's.
+  #aboutLastPayment(existing, card) {
+    if (!card.lastPaymentOn) return { lastPaymentMinimum: null, lastPaymentFor: null }
+    if (existing?.lastPaymentOn === card.lastPaymentOn && Number(existing.lastPaymentAmount) === Number(card.lastPaymentAmount)) return {}
+
+    const minimum = minimumCentsFor(card) / 100
+    const passed = card.dueDay && dueCoveredBy(card.dueDay, parseDate(card.lastPaymentOn)) < startOfDay(new Date())
+    return { lastPaymentMinimum: existing && passed ? Math.min(minimum, minimumCentsFor(existing) / 100) : minimum, lastPaymentFor: null }
+  }
+
   destroy(kind, id) {
-    // A card deleted with a balance wasn't paid off, so it doesn't count as progress.
-    if (kind === "cards") this.data.startDebt = Math.max(0, (Number(this.data.startDebt) || 0) - (Number(this.find(kind, id)?.balance) || 0))
+    if (kind === "cards") this.#shiftStart(-(Number(this.find(kind, id)?.balance) || 0))
     const gone = kind === "upkeep" ? [this.find(kind, id)] : kind === "assets" ? this.upkeepFor(id) : []
     gone.filter(Boolean).forEach(entry => this.#unspend(entry))
     this.data[kind] = this.data[kind].filter(record => record.id !== id)
@@ -620,10 +708,26 @@ function upgrade({ pay, ...data }) {
   upgraded.badges = { ...data.badges }
   upgraded.assets = upgraded.assets.map(asset => asset.category ? asset : { ...asset, category: guessCategory(asset.name) })
   upgraded.history = { ...data.history }
+  upgraded.cards = upgraded.cards.map(card => card.lastPaymentOn ? { ...card, lastPaymentMinimum: card.lastPaymentMinimum ?? minimumCentsFor(card) / 100 } : card)
   if (!data.incomes && pay && (Number(pay.paycheck) > 0 || pay.payday || pay.firstDay)) {
     upgraded.incomes = [{ ...pay, name: "My paycheck", id: crypto.randomUUID() }]
   }
   return upgraded
+}
+
+// What's left to pay on a line. A minimum still owes what it was short when you
+// paid it; extra and past-due money owes whatever hasn't been sent.
+function owedOn({ type, amount, payment }) {
+  if (!payment) return amount
+  if (type === "card") return payment.short ?? 0
+  return ["extra", "pastdue"].includes(type) ? round(Math.max(0, amount - payment.amount)) : 0
+}
+
+function lastPaymentOf({ lastPaymentOn: on = null, lastPaymentAmount: amount = null, lastPaymentMinimum: minimum = null, lastPaymentFor: paidFor = null }) {
+  return { on, amount, minimum, paidFor }
+}
+function setLastPayment(card, { on, amount, minimum = null, paidFor = null }) {
+  Object.assign(card, { lastPaymentOn: on, lastPaymentAmount: amount, lastPaymentMinimum: minimum, lastPaymentFor: paidFor })
 }
 
 function total(records) { return round(records.reduce((sum, r) => sum + (Number(r.amount) || 0), 0)) }

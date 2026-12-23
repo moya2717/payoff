@@ -49,7 +49,7 @@ export class PaySchedule {
 
   nextPaydayAfter(date) {
     const day = startOfDay(date)
-    return this.paydaysBetween(new Date(day.getTime() + DAY), addMonths(day, 2))[0]
+    return this.paydaysBetween(addDays(day, 1), addMonths(day, 2))[0]
   }
 
   // Months in the window with more paychecks than usual, and how much extra.

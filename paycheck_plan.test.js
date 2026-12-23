@@ -115,3 +115,14 @@ test("what you actually paid replaces the planned amount, and the leftover follo
   assert.equal(paid.items[0].planned, 80)
   assert.equal(paid.leftover, planned.leftover - 15)
 })
+
+test("knows how much this month holds for next month's bills", () => {
+  const payroll = new Payroll([new PaySchedule({ frequency: "biweekly", paycheck: 2000, payday: "2027-01-08" })])
+  const lumpy = [{ id: "rent", name: "Rent", amount: 1900, dueDay: 5 }, { id: "car", name: "Car", amount: 700, dueDay: 7 }]
+  const january = new PaycheckPlan({ payroll, month: new Date(2027, 0, 1), bills: lumpy })
+  const february = new PaycheckPlan({ payroll, month: new Date(2027, 1, 1), bills: lumpy })
+
+  // The Feb 5 check covers next month's rent and car: 2000 - 2600.
+  assert.equal(january.heldForNextMonth, 600)
+  assert.equal(february.checks[0].leftover, -600)
+})

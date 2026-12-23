@@ -26,12 +26,18 @@ export class PaycheckPlan {
 
     // Look a month ahead, so this month's checks can save for next month's.
     this.checks = this.#checksIn(this.month)
+    holdBackForShortChecks(this.checks)
+    const sentOnItsOwn = this.#sent
     holdBackForShortChecks([...this.checks, ...this.#checksIn(addMonths(this.month, 1))])
+    this.heldForNextMonth = round(sentOnItsOwn - this.#sent)
   }
 
   get isEmpty() { return this.checks.length === 0 }
 
-  // What this month's paychecks leave for credit cards, minimums included.
+  get #sent() { return this.checks.reduce((sum, check) => sum + check.send, 0) }
+
+  // What this month's paychecks leave for credit cards, minimums included,
+  // before anything is held for next month (or was held from last month).
   get cardMoney() { return round(this.checks.reduce((sum, check) => sum + check.forCards, 0)) }
 
   #checksIn(month) {
@@ -84,9 +90,12 @@ export class PaycheckPlan {
 
 // Working backward from the last check: each check first covers any shortfall
 // in the checks after it (hold), and only the rest goes to the focus card (send).
+// reserve is everything the later checks are counting on, including what an
+// earlier check already held.
 function holdBackForShortChecks(checks) {
   let needed = 0
   for (const check of [...checks].reverse()) {
+    check.reserve = needed
     const available = round(check.leftover - needed)
     if (available >= 0) {
       Object.assign(check, { send: available, hold: needed })

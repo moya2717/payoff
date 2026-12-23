@@ -10,9 +10,7 @@ export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   if (!payroll.isDated) return setUp(ledger)
 
   const month = addMonths(firstOfMonth(new Date()), monthOffset)
-  const { checks } = ledger.paychecks(month)
-  const plan = ledger.debtTotal > 0 ? ledger.plan() : null
-  const focus = plan ? plan.focusIn(monthOffset) ?? plan.topPriority : null
+  const checks = ledger.checksIn(month)
   const current = ledger.currentCheck()
   const extras = payroll.extraPaychecks(month, 1)
   const showNames = payroll.schedules.length > 1
@@ -31,7 +29,7 @@ export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
 
     ${extras.map(extra => html`<div class="alert good"><strong>Extra paycheck month!</strong> ${showNames ? `${extra.name} comes` : "You get paid"} ${extra.perMonth + extra.count} times this month. The budget counts ${extra.perMonth}, so the extra ${money(extra.amount)} goes to your cards.</div>`)}
 
-    ${checks.map(check => renderCheck(ledger, check, { focus, showNames, isCurrent: +check.payday === +current?.payday }))}
+    ${checks.map(check => renderCheck(ledger, check, { showNames, isCurrent: +check.payday === +current?.payday }))}
 
     <section>
       <p class="note">Tap ○ when you pay something (or when a paycheck lands) and Payoff updates your checking balance and the card. Tap the line instead to change the amount or date, or to undo it.</p>
@@ -41,12 +39,12 @@ export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   `
 }
 
-function renderCheck(ledger, check, { focus, showNames, isCurrent }) {
+function renderCheck(ledger, check, { showNames, isCurrent }) {
   const receipt = ledger.receiptFor(check)
-  const steps = ledger.checklist(check, focus)
+  const steps = ledger.checklist(check)
   const stepFor = item => steps.find(step => step.item === item)
   const savings = steps.find(step => step.type === "savings")
-  const extra = steps.find(step => step.type === "extra")
+  const extras = steps.filter(step => step.type === "extra")
   const paid = steps.filter(step => step.payment).length
   const allDone = receipt.payment && paid === steps.length
   const past = check.until <= startOfDay(new Date()) && allDone
@@ -91,13 +89,12 @@ function renderCheck(ledger, check, { focus, showNames, isCurrent }) {
             <div class="grow"><strong>Keep in checking</strong><small>A check coming up is short. This covers it.</small></div>
             <span class="amount">${money(check.hold)}</span>
           </li>` : ""}
-        ${extra
-          ? stepRow(extra, extra.payment ? extra.payment.name : `Send to ${focus.name}`, "Your focus card. Pay it as soon as this check lands.", "leftover")
-          : check.send > 0 || check.leftover >= 0 ? html`
+        ${extras.map((extra, i) => stepRow(extra, extra.payment ? extra.payment.name : extra.name.replace("Extra", "Send"), i === 0 ? "Your focus card. Pay it as soon as this check lands." : "Next in line, now that the card above has all it needs.", "leftover"))}
+        ${check.spare > 0 || extras.length === 0 && check.leftover >= 0 ? html`
           <li class="row leftover">
             <span class="tick-space"></span>
             <div class="grow"><strong>Left over</strong><small>Keep it as a buffer, or save it.</small></div>
-            <span class="amount">${money(check.send)}</span>
+            <span class="amount">${money(check.spare)}</span>
           </li>` : ""}
       </ul>
     </section>

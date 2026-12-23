@@ -149,3 +149,28 @@ test("charging more than you pay means you never get out", () => {
 
   assert.equal(plan.paysOff, false)
 })
+
+test("the focus is the card first in line, even when the next one gets more", () => {
+  const plan = new PayoffPlan({
+    cards: [card({ name: "Hot", balance: 200, apr: 30, minimumPayment: 25 }), card({ name: "Cool", balance: 3000, apr: 12, minimumPayment: 60 })],
+    monthlyPayment: 800, startOn: JAN
+  })
+
+  assert.equal(plan.focusIn(0).id, "Hot")
+  assert.deepEqual(plan.months[0].extras.map(({ card, amount }) => [card.id, amount]), [["Hot", 175], ["Cool", 540]])
+})
+
+test("a windfall you've already sent isn't asked for again", () => {
+  const cards = [card({ name: "A", balance: 9000, apr: 24, minimumPayment: 200 })]
+  const extras = [{ on: JAN, amount: 2000 }]
+  const plan = new PayoffPlan({ cards, monthlyPayment: 500, startOn: JAN, extras, paidNow: 2500, minimumsLeft: { A: 0 } })
+
+  assert.equal(plan.months[0].paidCents, 0)
+})
+
+test("a minimum you've paid part of still owes the rest", () => {
+  const plan = new PayoffPlan({ cards, monthlyPayment: 755, startOn: JAN, paidNow: 20, minimumsLeft: { "Middle": 55 } })
+
+  assert.equal(paymentTo(plan, "Middle"), 55)
+  assert.equal(plan.months[0].paidCents, 73500)
+})

@@ -166,7 +166,7 @@ const actions = {
   },
 
   export() {
-    const name = `payoff-backup-${new Date().toISOString().slice(0, 10)}.json`
+    const name = `payoff-backup-${today()}.json`
     share(new File([ledger.export()], name, { type: "application/json" }))
   }
 }

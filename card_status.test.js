@@ -64,3 +64,15 @@ test("no last payment or no due day: we can't tell", () => {
   assert.equal(paymentStatus(visa("2026-11-20", 50, { dueDay: null }), today), null)
   assert.equal(paymentStatus(visa("2026-11-20", 50, { balance: 0 }), today), null)
 })
+
+test("a payment the day after the due date is for the old bill, not the next one", () => {
+  const status = paymentStatus(visa("2026-11-23"), today)
+  assert.equal(status.state, "due")
+  assert.deepEqual(status.next, new Date(2026, 11, 22))
+})
+
+test("a higher minimum on the new statement doesn't turn last month's payment into a missed one", () => {
+  const raised = visa("2026-11-20", 50, { minimumPayment: 55, lastPaymentMinimum: 50 })
+  assert.equal(paymentStatus(raised, today).state, "due")
+  assert.equal(paymentStatus(raised, today).amount, 55)
+})

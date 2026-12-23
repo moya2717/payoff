@@ -67,3 +67,8 @@ test("a payroll adds up everyone and finds the next payday from anyone", () => {
   assert.deepEqual(payroll.nextPaydayAfter(new Date(2027, 0, 2)), new Date(2027, 0, 10))
   assert.deepEqual(payroll.extraPaychecks(new Date(2027, 0, 1), 1).map(e => e.name), ["Me"])
 })
+
+test("the next payday is never the same day, even when the clocks change", () => {
+  const pay = new PaySchedule({ frequency: "monthly", paycheck: 3000, firstDay: 7 })
+  assert.deepEqual(pay.nextPaydayAfter(new Date(2027, 10, 7)), new Date(2027, 11, 7))
+})
