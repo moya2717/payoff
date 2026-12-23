@@ -94,6 +94,7 @@ function savingsSection(ledger) {
 export function renderSavingsWhatIf(ledger, amount) {
   const current = ledger.savingsTotal
   if (amount === null) return html`You save <strong>${money(current)}</strong> a month. Type a smaller amount to see what the difference would do for your cards.`
+  if (amount < 0) return "Type an amount of $0 or more."
   if (amount >= current) return html`That's not less than the ${money(current)} you save now.`
 
   const freed = current - amount
@@ -102,14 +103,16 @@ export function renderSavingsWhatIf(ledger, amount) {
   const rate = rateOn(focus, new Date())
   const once = ledger.plan(undefined, { extraNow: freed })
   const always = ledger.plan(undefined, { extraMonthly: freed })
-  const months = base.paysOff && always.paysOff ? base.monthsToFreedom - always.monthsToFreedom : 0
+  const months = base.monthsToFreedom - always.monthsToFreedom
 
   return html`
     <p><strong>${money(freed)}</strong> more would go to <strong>${focus.name}</strong>, which charges ${percent(rate)}${rate >= 5 ? ". A savings account earns far less than that, so every dollar moved there works harder." : " right now. Savings may be the better place for it until that rate goes up."}</p>
-    <dl class="breakdown">
+    ${base.paysOff ? html`<dl class="breakdown">
       <div><dt>Just this month</dt><dd>saves ${money(base.totalInterest - once.totalInterest)} interest</dd></div>
       <div><dt>Every month</dt><dd>saves ${money(base.totalInterest - always.totalInterest, { whole: true })}${months > 0 ? html`, ${duration(months)} sooner` : ""}</dd></div>
-    </dl>
+    </dl>` : html`<p>${always.paysOff
+      ? html`As things are, your cards never get paid off. Sending that every month would get you out by <strong>${monthYear(always.debtFreeOn)}</strong>.`
+      : "Even so, your cards wouldn't get paid off. Interest and new charges would still outgrow your payments."}</p>`}
     ${ledger.knowsSavedSoFar && ledger.savedSoFar < 1000 ? html`
       <p class="caution">⚠️ You have ${money(ledger.savedSoFar)} saved. Try to keep at least $1,000 for emergencies, so a surprise bill doesn't go right back on a card.</p>` : ""}
     <p class="note">To do it, lower a savings goal above. For a single month, just send the extra to ${focus.name}.</p>

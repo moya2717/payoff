@@ -115,11 +115,12 @@ function alerts(plan, ledger) {
   if (plan.chargesTotal > 0) {
     const without = ledger.plan(plan.strategy, { charges: false })
     const months = plan.paysOff ? plan.monthsToFreedom - without.monthsToFreedom : null
+    const interest = plan.totalInterest - without.totalInterest
     messages.push(html`<div class="alert bad"><strong>New charges add ${money(plan.chargesTotal)} of fresh debt every month.</strong> ${
       months === null
         ? without.paysOff ? html`They're why you can't get ahead. Without them you'd be debt-free by ${monthYear(without.debtFreeOn)}.` : ""
         : months > 0
-          ? html`Without them you'd be out <strong>${duration(months)} sooner</strong> and pay ${money(plan.totalInterest - without.totalInterest, { whole: true })} less interest.`
+          ? html`Without them you'd be out <strong>${duration(months)} sooner</strong>${interest >= 1 ? html` and pay ${money(interest, { whole: true })} less interest` : ""}.`
           : ""} Cut that spending, or add it to your Budget tab and pay with debit.</div>`)
   }
 
@@ -191,7 +192,10 @@ function thisMonth(plan, ledger) {
 }
 
 function reason(plan, card, { amount, minimum, paysOff, isFocus }) {
-  if (amount === 0) return "Done for this month. It gets the extra money once higher-priority cards are paid off."
+  const isFirst = card.id === plan.topPriority?.id
+  const waiting = "It gets the extra money once higher-priority cards are paid off."
+
+  if (amount === 0) return isFirst ? "Done for this month." : `Done for this month. ${waiting}`
   if (paysOff) return "Pays it off in full 🎉"
   if (isFocus) {
     return plan.strategy === "avalanche"
@@ -200,7 +204,7 @@ function reason(plan, card, { amount, minimum, paysOff, isFocus }) {
   }
   if (plan.pastDueCents.has(card.id)) return "The missed payment and its late fee, plus this month's minimum."
   if (amount > minimum) return "Leftover money after the focus card is paid off."
-  return "Minimum only. It gets the extra money once higher-priority cards are paid off."
+  return `Minimum only. ${isFirst ? "It's first in line, but there's no extra money for it this month." : waiting}`
 }
 
 function quickerWin(plan, alternative) {
@@ -317,8 +321,9 @@ function payoffOrder(plan) {
 function versusMinimums(plan, minimumsOnly) {
   if (!plan.paysOff) return ""
 
+  const saved = minimumsOnly.totalInterest - plan.totalInterest
   const body = minimumsOnly.paysOff
-    ? html`Paying only the minimums would take <strong>${duration(minimumsOnly.monthsToFreedom)}</strong> and cost <strong>${money(minimumsOnly.totalInterest, { whole: true })}</strong> in interest. This plan saves you <strong>${money(minimumsOnly.totalInterest - plan.totalInterest, { whole: true })}</strong>.`
+    ? html`Paying only the minimums would take <strong>${duration(minimumsOnly.monthsToFreedom)}</strong> and cost <strong>${money(minimumsOnly.totalInterest, { whole: true })}</strong> in interest.${saved >= 1 ? html` This plan saves you <strong>${money(saved, { whole: true })}</strong>.` : ""}`
     : html`Paying only the minimums, you'd <strong>never</strong> pay these cards off. Interest outpaces the payments.`
 
   return html`<section><p class="callout">${body}</p></section>`

@@ -119,15 +119,17 @@ export class Ledger extends EventTarget {
 
   // What a month's paychecks can really send to cards: money one month holds for
   // the next one's bills counts in the month it's needed, not twice.
-  // Paycheck math repeats a lot while planning, so remember it until data changes.
-  #cardMoney = new Map()
   #cardMoneyIn(month) {
-    const key = `${month.getFullYear()}-${month.getMonth()}`
-    if (!this.#cardMoney.has(key)) {
-      const paychecks = this.paychecks(month)
-      this.#cardMoney.set(key, round(paychecks.cardMoney - paychecks.heldForNextMonth + this.paychecks(addMonths(month, -1)).heldForNextMonth))
-    }
-    return this.#cardMoney.get(key)
+    const { cardMoney, heldForNextMonth } = this.#paychecksIn(month)
+    return round(cardMoney - heldForNextMonth + this.#paychecksIn(addMonths(month, -1)).heldForNextMonth)
+  }
+
+  // Paycheck math repeats a lot while planning, so remember it until data changes.
+  #remembered = new Map()
+  #paychecksIn(month) {
+    const key = monthKey(month)
+    if (!this.#remembered.has(key)) this.#remembered.set(key, this.paychecks(month))
+    return this.#remembered.get(key)
   }
 
   minimumsOnlyPlan(from = new Date()) {
@@ -307,7 +309,7 @@ export class Ledger extends EventTarget {
   // How much sooner you're debt-free, and how much interest you skip, because
   // this money went to a card. Compares the plan to one where it hadn't.
   #impactOf(card, reduction) {
-    this.#cardMoney.clear()
+    this.#remembered.clear()
     const after = this.plan()
     const before = this.plan(this.strategy, { adjust: { [card.id]: reduction } })
     if (!after.paysOff || !before.paysOff) return null
@@ -683,7 +685,7 @@ export class Ledger extends EventTarget {
   }
 
   #commit({ quiet = false } = {}) {
-    this.#cardMoney.clear()
+    this.#remembered.clear()
     this.data.startDebt = Math.max(Number(this.data.startDebt) || 0, this.debtTotal)
     this.#noteMonth()
     const defeated = this.#trackBosses()

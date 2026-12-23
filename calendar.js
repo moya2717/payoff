@@ -10,7 +10,7 @@ import { money, shortDate } from "./helpers.js"
 
 export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
   const today = startOfDay(from)
-  const plan = ledger.plan()
+  const plan = ledger.plan(ledger.strategy, { from })
   const events = []
 
   for (let i = 0; i < months; i++) {
@@ -28,12 +28,12 @@ export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
 
     for (const { card, amount } of plan.months[i]?.payments ?? []) {
       if (!card.dueDay || amount <= 0) continue
-      const isFocus = plan.focusIn(i)?.id === card.id
+      const inLine = plan.months[i].extras.findIndex(extra => extra.card.id === card.id)
       events.push({
         uid: `card-${card.id}-${stamp(dayInMonth(month, card.dueDay))}`,
         on: dayInMonth(month, card.dueDay),
         summary: `Pay ${card.name}: ${money(amount)}`,
-        description: isFocus ? "Focus card: this includes your extra payment." : "Minimum payment. Never skip it: late fees and penalty APRs undo your progress.",
+        description: inLine === 0 ? "Focus card: this includes your extra payment." : inLine > 0 ? "This includes the extra money left after your focus card." : "Minimum payment. Never skip it: late fees and penalty APRs undo your progress.",
         remindDaysBefore: 3
       })
     }
