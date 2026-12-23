@@ -1,5 +1,7 @@
 // The look shared by every PDF report: quiet ink, one accent, generous space.
 
+import { money } from "./helpers.js"
+
 export const INK = "#191919"
 export const MUTED = "#6e6e73"
 export const RULE = "#e3e3e8"
@@ -40,9 +42,4 @@ export function footers(pdf, label) {
   })
 }
 
-export function dollars(amount, whole = false) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: whole ? 0 : 2 }).format(Number(amount) || 0)
-}
-
-export function monthYear(date) { return date ? date.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "" }
-export function fullDate(date) { return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) }
+export function dollars(amount, whole = false) { return money(amount, { whole }) }

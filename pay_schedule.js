@@ -6,6 +6,8 @@
 // We budget on the paychecks that come *every* month. The extra ones are a
 // bonus that goes straight to debt, so a tight month never depends on them.
 
+import { round } from "./helpers.js"
+
 export const FREQUENCIES = {
   weekly: { name: "Every week", short: "Weekly", perMonth: 4, everyDays: 7 },
   biweekly: { name: "Every 2 weeks", short: "Every 2 wks", perMonth: 2, everyDays: 14 },
@@ -140,4 +142,3 @@ export function isoDate(date) {
 
 export function daysBetween(a, b) { return Math.round((startOfDay(b) - startOfDay(a)) / DAY) }
 
-function round(dollars) { return Math.round(dollars * 100) / 100 }

@@ -8,6 +8,7 @@
 // a credit card.
 
 import { parseDate, firstOfMonth, addMonths, addDays, dayInMonth, isoDate, startOfDay } from "./pay_schedule.js"
+import { round } from "./helpers.js"
 
 // Each category keeps its color everywhere, even when others are filtered out.
 export const CATEGORIES = {
@@ -147,4 +148,3 @@ export function byNewest(a, b) {
   return String(b.date ?? "").localeCompare(String(a.date ?? ""))
 }
 
-function round(dollars) { return Math.round(dollars * 100) / 100 }

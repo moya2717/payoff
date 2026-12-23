@@ -3,7 +3,7 @@
 // each thing off as you pay it, and your balances update themselves.
 
 import { addMonths, firstOfMonth, startOfDay, addDays, parseDate } from "./pay_schedule.js"
-import { html, money } from "./helpers.js"
+import { html, money, shortDate, weekdayDate } from "./helpers.js"
 
 export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   const payroll = ledger.payroll
@@ -178,6 +178,3 @@ function setUp(ledger) {
     </section>
   `
 }
-
-function weekdayDate(date) { return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) }
-function shortDate(date) { return date.toLocaleDateString("en-US", { month: "short", day: "numeric" }) }

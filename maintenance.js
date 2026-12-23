@@ -2,7 +2,7 @@
 // into the things you care about (hobbies, health). Filter by category, tap a
 // thing to see its timeline, and export any of it as a PDF.
 
-import { html, money } from "./helpers.js"
+import { html, money, fullDate } from "./helpers.js"
 import { parseDate } from "./pay_schedule.js"
 import { CATEGORIES, ENTRY_TYPES, repeats, recurringSummary } from "./upkeep.js"
 import { stackedMonths, countMonths, rankedBars } from "./charts.js"
@@ -158,7 +158,7 @@ function recurringRow(ledger, entry) {
   const summary = recurringSummary(entry)
   const per = { weekly: "week", monthly: "month", yearly: "year" }[entry.repeats]
   const details = [
-    `${money(entry.amount)} a ${per} ${summary.ended ? `from ${shortDate(entry.date)} to ${shortDate(entry.endedOn)}` : `since ${shortDate(entry.date)}`}`,
+    `${money(entry.amount)} a ${per} ${summary.ended ? `from ${fullDate(parseDate(entry.date))} to ${fullDate(parseDate(entry.endedOn))}` : `since ${fullDate(parseDate(entry.date))}`}`,
     `${summary.count} ${summary.count === 1 ? "payment" : "payments"}`,
     entry.paidFrom ? `from ${ledger.accountName(entry.paidFrom)}` : null
   ].filter(Boolean).join(" · ")
@@ -175,7 +175,7 @@ function entryRow(ledger, entry, { showThing = false } = {}) {
   if (repeats(entry)) return recurringRow(ledger, entry)
   const thing = showThing && ledger.find("assets", entry.assetId)
   const details = [
-    shortDate(entry.date),
+    fullDate(parseDate(entry.date)),
     thing ? thing.name : null,
     ENTRY_TYPES[entry.type],
     entry.paidFrom ? `from ${ledger.accountName(entry.paidFrom)}` : null,
@@ -208,9 +208,4 @@ function byYear(entries) {
     years.set(year, [...(years.get(year) ?? []), entry])
   }
   return [...years.entries()]
-}
-
-function shortDate(iso) {
-  const date = parseDate(iso)
-  return date ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""
 }

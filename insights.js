@@ -2,8 +2,8 @@
 // Each one is something you can act on, or a win worth noticing.
 // tone: "warn" (needs attention), "good" (a win), or "info".
 
-import { dollars, monthYear } from "./report_parts.js"
-import { duration } from "./helpers.js"
+import { dollars } from "./report_parts.js"
+import { duration, monthYear, shortDate } from "./helpers.js"
 
 export function budgetInsights(ledger, { now = new Date(), limit = 6 } = {}) {
   const insights = []
@@ -11,7 +11,7 @@ export function budgetInsights(ledger, { now = new Date(), limit = 6 } = {}) {
   const plan = ledger.debtTotal > 0 ? ledger.plan(ledger.strategy, { from: now }) : null
 
   for (const { card, status } of ledger.lateCards(now)) {
-    add("warn", `${card.name}'s ${status.missed[0].toLocaleDateString("en-US", { month: "short", day: "numeric" })} payment was missed. Paying ${dollars(status.payNow)} now limits the damage.`)
+    add("warn", `${card.name}'s ${shortDate(status.missed[0])} payment was missed. Paying ${dollars(status.payNow)} now limits the damage.`)
   }
 
   if (ledger.income > 0 && ledger.leftover < 0) {

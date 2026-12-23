@@ -8,6 +8,7 @@
 
 import { minimumCentsFor } from "./payoff_plan.js"
 import { dayInMonth, firstOfMonth, addMonths, daysBetween, isoDate } from "./pay_schedule.js"
+import { round } from "./helpers.js"
 
 export class PaycheckPlan {
   constructor({ payroll, month, bills = [], cards = [], spendingTotal = 0, savingsTotal = 0, paidCardIds = [], paid = new Map(), catchUps = [] }) {
@@ -113,4 +114,3 @@ function byDueDate(a, b) {
   return a.due - b.due
 }
 
-function round(dollars) { return Math.round(dollars * 100) / 100 }

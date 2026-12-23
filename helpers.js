@@ -1,4 +1,4 @@
-// Small helpers shared by the views.
+// Small helpers shared by the whole app: safe HTML, money, dates, and typing.
 
 // Tagged template that escapes interpolated values, so a card named
 // "<script>" shows up as text. Arrays are joined; html`` results nest safely.
@@ -24,6 +24,12 @@ export function money(amount, { whole = false } = {}) {
   return (whole ? wholeDollars : dollars).format(Number(amount) || 0)
 }
 
+// Dollars to the nearest cent, so sums never drift.
+export function round(dollars) { return Math.round(dollars * 100) / 100 }
+
+// Zero is an answer; blank isn't.
+export function isSet(value) { return value !== null && value !== undefined && value !== "" }
+
 export function percent(rate) {
   return `${(Number(rate) || 0).toFixed(2).replace(/\.?0+$/, "")}%`
 }
@@ -31,6 +37,10 @@ export function percent(rate) {
 export function monthYear(date) {
   return date ? date.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "Never"
 }
+
+export function shortDate(date) { return date.toLocaleDateString("en-US", { month: "short", day: "numeric" }) }
+export function weekdayDate(date) { return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) }
+export function fullDate(date) { return date ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "" }
 
 export function duration(months) {
   if (months === Infinity) return "50+ years"

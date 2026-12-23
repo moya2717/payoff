@@ -9,6 +9,7 @@
 
 import { minimumCentsFor } from "./payoff_plan.js"
 import { dayInMonth, firstOfMonth, addMonths, addDays, startOfDay, parseDate, daysBetween } from "./pay_schedule.js"
+import { round } from "./helpers.js"
 
 export const DEFAULT_LATE_FEE = 30
 const MOST_MISSED = 6
@@ -83,4 +84,3 @@ export function dueCoveredBy(dueDay, paidOn) {
 }
 
 function dueAfter(dueDay, due) { return dayInMonth(addMonths(due, 1), dueDay) }
-function round(dollars) { return Math.round(dollars * 100) / 100 }

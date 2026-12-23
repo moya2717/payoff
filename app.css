@@ -249,11 +249,8 @@ input {
 input[type="range"] { padding: 0; border: none; background: none; accent-color: var(--accent); }
 input[type="date"], input[type="month"] { min-height: 46px; -webkit-appearance: none; appearance: none; }
 
-input.invalid { outline: 2px solid var(--bad); }
-
 .whatif-row { display: grid; grid-template-columns: 1fr 96px; gap: 12px; align-items: center; }
 
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .fields .note { margin: -8px 0 0; }
 .whatif { margin: 12px 0 0; }
 
@@ -483,16 +480,7 @@ dialog form[data-kind="payment"] header h2 { text-transform: none; }
 
 /* Bosses, badges, and recaps */
 
-.hp { height: 8px; margin: 8px 0 4px; border-radius: 4px; background: var(--separator); overflow: hidden; }
-.hp span { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #ff3b30, #ff6961); transition: width 0.6s ease; }
-.hp.mid span { background: linear-gradient(90deg, #ff9500, #ffb340); }
-.hp.low span { background: linear-gradient(90deg, #34c759, #30d158); }
-.hp-label { font-variant-numeric: tabular-nums; }
-.limit.warn { color: var(--warn); }
-.limit.bad { color: var(--bad); }
-
 .boss-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.boss .hp { height: 12px; border-radius: 6px; }
 .boss > small:last-child { margin-top: 6px; }
 
 .wins { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 14px; font-size: 14px; font-weight: 500; }

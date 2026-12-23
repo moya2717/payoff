@@ -3,6 +3,8 @@
 // checking in), so there's nothing extra to keep up with. Streaks count months,
 // not days: missing a Tuesday never breaks anything.
 
+import { isoDate } from "./pay_schedule.js"
+
 export const BADGES = [
   { id: "first-swing", emoji: "🥊", name: "First swing", goal: "Check off your first card payment.", earned: c => c.cardPayments > 0 },
   { id: "checked-in", emoji: "📋", name: "Checked in", goal: "Do your first monthly check-in.", earned: c => c.checkIns > 0 },
@@ -49,7 +51,7 @@ export function onTimeStreak({ activity = [], misses = [], now = new Date() }) {
   return { current: run, best }
 }
 
-export function monthKey(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}` }
+export function monthKey(date) { return isoDate(date).slice(0, 7) }
 
 export function nextMonth(key, step = 1) {
   const [year, month] = key.split("-").map(Number)

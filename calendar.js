@@ -5,7 +5,8 @@
 // Each event gets a stable UID, so re-importing updates events instead of
 // duplicating them (in calendars that honor UIDs).
 
-import { dayInMonth, addMonths, addDays, startOfDay } from "./pay_schedule.js"
+import { dayInMonth, addMonths, addDays, startOfDay, isoDate } from "./pay_schedule.js"
+import { money, shortDate } from "./helpers.js"
 
 export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
   const today = startOfDay(from)
@@ -20,7 +21,7 @@ export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
       events.push({
         uid: `bill-${bill.id}-${stamp(dayInMonth(month, bill.dueDay))}`,
         on: dayInMonth(month, bill.dueDay),
-        summary: `${bill.name} due: ${dollars(bill.amount)}`,
+        summary: `${bill.name} due: ${money(bill.amount)}`,
         remindDaysBefore: 2
       })
     }
@@ -31,7 +32,7 @@ export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
       events.push({
         uid: `card-${card.id}-${stamp(dayInMonth(month, card.dueDay))}`,
         on: dayInMonth(month, card.dueDay),
-        summary: `Pay ${card.name}: ${dollars(amount)}`,
+        summary: `Pay ${card.name}: ${money(amount)}`,
         description: isFocus ? "Focus card: this includes your extra payment." : "Minimum payment. Never skip it: late fees and penalty APRs undo your progress.",
         remindDaysBefore: 3
       })
@@ -39,20 +40,20 @@ export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
 
     for (const check of ledger.checksIn(month, from)) {
       const lines = [
-        ...check.items.map(item => `• ${item.kind === "card" ? `${item.record.name} minimum` : item.record.name}: ${dollars(item.amount)}${item.due ? ` (due ${shortDate(item.due)})` : ""}`),
-        ...(check.saving > 0 ? [`• Savings: ${dollars(check.saving)}`] : []),
-        `• Everyday spending: ${dollars(check.spending)}`,
-        ...(check.leftover < 0 ? [`Short by ${dollars(-check.leftover)}: covered by what you held back from the last check.`] : []),
-        ...(check.hold > 0 ? [`Keep ${dollars(check.hold)} in checking for a short check coming up.`] : []),
-        ...check.extras.map(({ card, amount }) => `Send to ${card.name}: ${dollars(amount)}`),
-        ...(check.spare > 0 ? [`Left over: ${dollars(check.spare)}`] : [])
+        ...check.items.map(item => `• ${item.kind === "card" ? `${item.record.name} minimum` : item.record.name}: ${money(item.amount)}${item.due ? ` (due ${shortDate(item.due)})` : ""}`),
+        ...(check.saving > 0 ? [`• Savings: ${money(check.saving)}`] : []),
+        `• Everyday spending: ${money(check.spending)}`,
+        ...(check.leftover < 0 ? [`Short by ${money(-check.leftover)}: covered by what you held back from the last check.`] : []),
+        ...(check.hold > 0 ? [`Keep ${money(check.hold)} in checking for a short check coming up.`] : []),
+        ...check.extras.map(({ card, amount }) => `Send to ${card.name}: ${money(amount)}`),
+        ...(check.spare > 0 ? [`Left over: ${money(check.spare)}`] : [])
       ]
       events.push({
         uid: `payday-${stamp(check.payday)}`,
         on: check.payday,
         summary: ledger.payroll.schedules.length > 1
-          ? `Payday (${check.sources.map(source => source.name).join(" + ")}): ${dollars(check.amount)}`
-          : `Payday: ${dollars(check.amount)}`,
+          ? `Payday (${check.sources.map(source => source.name).join(" + ")}): ${money(check.amount)}`
+          : `Payday: ${money(check.amount)}`,
         description: `This check covers what's due through ${shortDate(addDays(check.until, -1))}:\n${lines.join("\n")}`
       })
     }
@@ -114,7 +115,4 @@ function fold(line) {
 }
 
 function escape(text) { return String(text).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n") }
-function stamp(date) { return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` }
-function pad(n) { return String(n).padStart(2, "0") }
-function shortDate(date) { return date.toLocaleDateString("en-US", { month: "short", day: "numeric" }) }
-function dollars(amount) { return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(amount) || 0) }
+function stamp(date) { return isoDate(date).replaceAll("-", "") }

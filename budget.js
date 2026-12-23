@@ -3,7 +3,7 @@
 
 import { PaySchedule, addDays } from "./pay_schedule.js"
 import { rateOn } from "./payoff_plan.js"
-import { html, money, percent, ordinal, monthYear, duration } from "./helpers.js"
+import { html, money, percent, ordinal, monthYear, shortDate, duration, isSet } from "./helpers.js"
 
 export function renderBudget(ledger) {
   const bills = [...ledger.all("bills")].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99))
@@ -70,7 +70,7 @@ function savingsSection(ledger) {
           <li class="row" data-action="edit" data-kind="savings" data-id="${goal.id}">
             <div>
               <strong>${goal.name}</strong>
-              ${hasValue(goal.saved) ? html`<small>${money(goal.saved)} saved so far</small>` : ""}
+              ${isSet(goal.saved) ? html`<small>${money(goal.saved)} saved so far</small>` : ""}
             </div>
             <span class="amount">${money(goal.amount)}</span>
           </li>
@@ -116,8 +116,6 @@ export function renderSavingsWhatIf(ledger, amount) {
   `
 }
 
-function hasValue(value) { return value !== null && value !== undefined && value !== "" }
-
 function incomesSection(ledger) {
   const schedules = ledger.all("incomes").map(income => ({ income, schedule: new PaySchedule(income) }))
 
@@ -144,7 +142,7 @@ function incomesSection(ledger) {
 
 function when(schedule) {
   if (!schedule.isDated) return html` · <span class="promo">payday not set</span>`
-  if (schedule.byInterval) return ` · next ${schedule.nextPaydayAfter(addDays(new Date(), -1)).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+  if (schedule.byInterval) return ` · next ${shortDate(schedule.nextPaydayAfter(addDays(new Date(), -1)))}`
   return ` · on the ${schedule.days.map(day => day >= 31 ? "last day" : ordinal(day)).join(" & ")}`
 }
 

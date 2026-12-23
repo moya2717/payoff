@@ -1,7 +1,7 @@
 // Your credit cards, with the details that drive the plan.
 
 import { minimumCentsFor } from "./payoff_plan.js"
-import { html, money, percent, ordinal, monthYear } from "./helpers.js"
+import { html, money, percent, ordinal, monthYear, shortDate, weekdayDate } from "./helpers.js"
 import { DEFAULT_LATE_FEE } from "./card_status.js"
 import { creditGauge, overallGauge, trophyShelf } from "./trophies.js"
 
@@ -91,9 +91,9 @@ export function dueLine(status) {
   const { state, next, daysLeft } = status
 
   if (state === "unknown") return html`<small class="due muted">Add your last payment to see if you're paid up.</small>`
-  if (state === "paid") return html`<small class="due ok">✓ Paid for ${dayMonth(status.paidFor)} · next ${money(status.minimum)} due ${dayMonth(next)}</small>`
+  if (state === "paid") return html`<small class="due ok">✓ Paid for ${shortDate(status.paidFor)} · next ${money(status.minimum)} due ${shortDate(next)}</small>`
   if (state === "late") {
-    return html`<small class="due late">⚠️ Missed ${dayMonth(status.missed[0])}${status.missed.length > 1 ? ` and ${status.missed.length - 1} more` : ""}. Pay ${money(status.payNow)} now</small>`
+    return html`<small class="due late">⚠️ Missed ${shortDate(status.missed[0])}${status.missed.length > 1 ? ` and ${status.missed.length - 1} more` : ""}. Pay ${money(status.payNow)} now</small>`
   }
   const when = daysLeft === 0 ? "today" : daysLeft === 1 ? "tomorrow" : `${weekdayDate(next)} · ${daysLeft} days`
   return html`<small class="due ${daysLeft <= 3 ? "soon" : ""}">${money(status.amount)}${status.partial ? " left" : ""} due ${when}</small>`
@@ -105,13 +105,10 @@ export function lateAdvice(card, status) {
   const owed = html`Pay <strong>${money(status.payNow)}</strong> now (${money(status.pastDue)} past due + ${fee} in late fees).`
 
   if (status.daysLate < 30) {
-    return html`${owed} Pay before ${dayMonth(status.reportedOn)} and it won't show up on your credit report. Then call and ask them to waive the late fee. Most will, once, if you're usually on time.`
+    return html`${owed} Pay before ${shortDate(status.reportedOn)} and it won't show up on your credit report. Then call and ask them to waive the late fee. Most will, once, if you're usually on time.`
   }
   if (status.daysLate < 60) {
-    return html`${owed} It's 30+ days late, so it may already be on your credit report. Pay before ${dayMonth(status.penaltyOn)}: at 60 days many cards switch to a penalty APR.`
+    return html`${owed} It's 30+ days late, so it may already be on your credit report. Pay before ${shortDate(status.penaltyOn)}: at 60 days many cards switch to a penalty APR.`
   }
   return html`${owed} At 60+ days late, many cards switch to a penalty APR (up to about 30%). Pay now, then keep paying on time: after 6 on-time months, the card company has to review the rate.`
 }
-
-function dayMonth(date) { return date.toLocaleDateString("en-US", { month: "short", day: "numeric" }) }
-function weekdayDate(date) { return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) }

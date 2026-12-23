@@ -15,6 +15,8 @@
 // When a card is paid off, its minimum rolls into the extra pot automatically,
 // because the monthly total stays the same. That's what makes it snowball.
 
+import { parseDate, firstOfMonth, addMonths } from "./pay_schedule.js"
+
 export const STRATEGIES = {
   avalanche: {
     name: "Avalanche",
@@ -220,11 +222,7 @@ export function rateOn(card, date) {
   return promoEnd && date < promoEnd ? Number(card.promoApr) || 0 : Number(card.apr) || 0
 }
 
-function promoEndFor(card) {
-  if (!card.promoEndsOn) return null
-  const date = new Date(`${card.promoEndsOn}T00:00:00`)
-  return isNaN(date) ? null : date
-}
+function promoEndFor(card) { return parseDate(card.promoEndsOn) }
 
 function isPromoFinalMonth(card, date) {
   const end = promoEndFor(card)
@@ -244,5 +242,3 @@ function extrasByMonth(extras, startOn) {
 
 function toCents(dollars) { return Math.round((Number(dollars) || 0) * 100) }
 function sum(numbers) { return numbers.reduce((total, n) => total + n, 0) }
-function firstOfMonth(date) { return new Date(date.getFullYear(), date.getMonth(), 1) }
-function addMonths(date, months) { return new Date(date.getFullYear(), date.getMonth() + months, 1) }

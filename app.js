@@ -7,10 +7,9 @@ import { buildCalendar } from "./calendar.js"
 import { renderPlan, renderWhatIf } from "./plan.js"
 import { renderPaychecks } from "./paychecks.js"
 import { renderCards } from "./cards.js"
-import { renderBudget } from "./budget.js"
+import { renderBudget, renderSavingsWhatIf } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
-import { renderSavingsWhatIf } from "./budget.js"
 import { renderForm, readForm, renderPaymentForm, renderCheckIn, readCheckIn, renderOfferForm } from "./forms.js"
 import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
 import { html, parseNumber, typeDate, money } from "./helpers.js"
@@ -18,6 +17,7 @@ import { renderRecap } from "./trophies.js"
 import { buildExpenseReport } from "./expense_report.js"
 import { buildBudgetReport } from "./budget_report.js"
 import { monthKey } from "./wins.js"
+import { isoDate } from "./pay_schedule.js"
 
 const TABS = {
   plan: { title: "Payoff Plan", render: renderPlan },
@@ -184,10 +184,7 @@ function stepFrom({ key, type, ref, name, amount, check }) {
 
 function earlier(a, b) { return a < b ? a : b }
 
-function today() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
-}
+function today() { return isoDate(new Date()) }
 
 // On iPhone this opens the share sheet (Save to Files, AirDrop, Mail…).
 // Elsewhere it downloads the file.

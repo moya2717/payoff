@@ -5,7 +5,8 @@
 import { PdfDocument } from "./pdf_document.js"
 import { CATEGORIES, ENTRY_TYPES, upkeepSummary, monthlySeries, totalsBy, repeats, recurringSummary } from "./upkeep.js"
 import { parseDate } from "./pay_schedule.js"
-import { INK, MUTED, RULE, TILE, MARGIN, PAGE_BOTTOM, CATEGORY_COLORS as COLORS, tiles as drawTiles, footers, dollars, monthYear, fullDate } from "./report_parts.js"
+import { INK, MUTED, RULE, TILE, MARGIN, PAGE_BOTTOM, CATEGORY_COLORS as COLORS, tiles as drawTiles, footers, dollars } from "./report_parts.js"
+import { monthYear, fullDate } from "./helpers.js"
 
 export function buildExpenseReport(ledger, { category = null, assetId = null, now = new Date() } = {}) {
   const asset = assetId && ledger.find("assets", assetId)
@@ -112,7 +113,7 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
       const summary = recurringSummary(entry, now)
       const per = { weekly: "week", monthly: "month", yearly: "year" }[entry.repeats]
       const thing = ledger.find("assets", entry.assetId)
-      const span = summary.ended ? `${shortDate(entry.date)} to ${shortDate(entry.endedOn)}` : `since ${shortDate(entry.date)}, ongoing`
+      const span = summary.ended ? `${dateOf(entry.date)} to ${dateOf(entry.endedOn)}` : `since ${dateOf(entry.date)}, ongoing`
       pdf.circle(MARGIN + 4, y + 4, 3.5, COLORS[thing?.category ?? "other"])
       pdf.text(entry.name, MARGIN + 14, y + 8, { size: 10, bold: true, color: INK })
       pdf.text(dollars(summary.total), MARGIN + width, y + 8, { size: 10, bold: true, color: INK, align: "right" })
@@ -157,7 +158,7 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
     const color = COLORS[thing?.category ?? "other"]
     pdf.line(dotX, y - 6, dotX, y + height - 6, { color: RULE, width: 1 })
     pdf.circle(dotX, y + 4, 3.5, color)
-    pdf.text(shortDate(entry.date), dateX, y + 8, { size: 9, color: MUTED })
+    pdf.text(dateOf(entry.date), dateX, y + 8, { size: 9, color: MUTED })
     pdf.text(entry.name, textX, y + 8, { size: 10, bold: true, color: INK })
     pdf.text(dollars(entry.amount), amountX, y + 8, { size: 10, bold: true, color: INK, align: "right" })
     if (entry.paidFrom) pdf.text(ledger.accountName(entry.paidFrom), amountX - 80, y + 8, { size: 8, color: MUTED, align: "right" })
@@ -180,7 +181,4 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
 }
 
 function typeName(key) { return ENTRY_TYPES[key]?.replace(/^\S+\s/, "") ?? "" }
-function shortDate(iso) {
-  const date = parseDate(iso)
-  return date ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "No date"
-}
+function dateOf(iso) { return fullDate(parseDate(iso)) || "No date" }

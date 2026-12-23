@@ -9,7 +9,8 @@ import { CATEGORIES } from "./upkeep.js"
 import { minimumCentsFor } from "./payoff_plan.js"
 import { budgetInsights } from "./insights.js"
 import { monthKey, nextMonth } from "./wins.js"
-import { INK, MUTED, RULE, TILE, ACCENT, MARGIN, CATEGORY_COLORS, tiles, heading, footers, dollars, monthYear, fullDate } from "./report_parts.js"
+import { INK, MUTED, RULE, TILE, ACCENT, MARGIN, CATEGORY_COLORS, PAGE_BOTTOM, tiles, heading, footers, dollars } from "./report_parts.js"
+import { monthYear, fullDate, ordinal } from "./helpers.js"
 
 const TONES = { warn: "#c27c00", good: ACCENT, info: "#8e8e93" }
 // Four parts of a paycheck, in the validated color order.
@@ -236,7 +237,7 @@ function list(pdf, y, x, width, title, rows, total) {
 }
 
 function ensure(pdf, y, space) {
-  if (y + space <= 792 - 56) return y
+  if (y + space <= PAGE_BOTTOM) return y
   pdf.addPage()
   return MARGIN
 }
@@ -251,8 +252,4 @@ function monthLong(date) { return date.toLocaleDateString("en-US", { month: "lon
 function shortMonth(key) {
   const [year, month] = key.split("-").map(Number)
   return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "short" })
-}
-function ordinal(day) {
-  const n = Number(day)
-  return `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`
 }

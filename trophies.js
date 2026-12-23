@@ -2,7 +2,7 @@
 // streak, and a one-screen monthly recap. All of it comes from things you
 // already do, so it takes no extra time.
 
-import { html, money, monthYear } from "./helpers.js"
+import { html, money, monthYear, fullDate } from "./helpers.js"
 import { parseDate } from "./pay_schedule.js"
 
 // How much of the credit line a card is using, on its way down to 0%.
@@ -95,7 +95,7 @@ export function trophyShelf(ledger) {
         <ul class="list trophies">
           ${defeated.map(card => html`
             <li class="row" data-action="edit" data-kind="cards" data-id="${card.id}">
-              <div class="grow"><strong>⚔️ ${card.name}</strong><small>Defeated ${shortDate(card.paidOffOn)}</small></div>
+              <div class="grow"><strong>⚔️ ${card.name}</strong><small>Defeated ${fullDate(parseDate(card.paidOffOn))}</small></div>
               <span class="amount">${money(card.startBalance, { whole: true })}</span>
             </li>`)}
         </ul>` : ""}
@@ -104,7 +104,7 @@ export function trophyShelf(ledger) {
           <li class="${badge.earnedOn ? "earned" : "locked"}">
             <span class="emoji" aria-hidden="true">${badge.emoji}</span>
             <strong>${badge.name}</strong>
-            <small>${badge.earnedOn ? shortDate(badge.earnedOn) : badge.goal}</small>
+            <small>${badge.earnedOn ? fullDate(parseDate(badge.earnedOn)) : badge.goal}</small>
           </li>`)}
       </ul>
       <p class="note">Badges come from things you already do: paying, checking off, checking in. Your streak counts months, not days.</p>
@@ -152,8 +152,4 @@ export function renderRecap(recap, { isCurrent }) {
 function monthName(key) {
   const [year, month] = key.split("-").map(Number)
   return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "long" })
-}
-
-function shortDate(iso) {
-  return parseDate(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
 }

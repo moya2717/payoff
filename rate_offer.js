@@ -9,6 +9,7 @@
 
 import { rateOn } from "./payoff_plan.js"
 import { addMonths, isoDate } from "./pay_schedule.js"
+import { round } from "./helpers.js"
 
 const NEW_CARD = "new-card"
 
@@ -108,4 +109,3 @@ export class RateOffer {
   }
 }
 
-function round(dollars) { return Math.round(dollars * 100) / 100 }

@@ -12,6 +12,7 @@ import { PaycheckPlan } from "./paycheck_plan.js"
 import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
 import { paymentStatus, dueCovered, dueCoveredBy } from "./card_status.js"
 import { BADGES, newBadges, onTimeStreak, monthKey, nextMonth } from "./wins.js"
+import { round, isSet } from "./helpers.js"
 
 const EMPTY = {
   incomes: [],
@@ -731,5 +732,3 @@ function setLastPayment(card, { on, amount, minimum = null, paidFor = null }) {
 }
 
 function total(records) { return round(records.reduce((sum, r) => sum + (Number(r.amount) || 0), 0)) }
-function isSet(value) { return value !== null && value !== undefined && value !== "" }
-function round(dollars) { return Math.round(dollars * 100) / 100 }

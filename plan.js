@@ -1,7 +1,7 @@
 // The home screen: what to pay this month, and when you'll be debt-free.
 
 import { STRATEGIES, minimumCentsFor } from "./payoff_plan.js"
-import { html, money, percent, monthYear, duration, ordinal } from "./helpers.js"
+import { html, money, percent, monthYear, shortDate, duration, ordinal } from "./helpers.js"
 import { lateAdvice } from "./cards.js"
 import { bossPanel, winsLine, recapBanner } from "./trophies.js"
 
@@ -88,7 +88,7 @@ function alerts(plan, ledger) {
   const messages = []
 
   for (const { card, status } of ledger.lateCards()) {
-    messages.push(html`<div class="alert bad"><strong>${card.name}'s ${status.missed[0].toLocaleDateString("en-US", { month: "short", day: "numeric" })} payment was missed.</strong> ${lateAdvice(card, status)} <a href="#paychecks" data-action="tab" data-tab="paychecks">It's on your current paycheck →</a></div>`)
+    messages.push(html`<div class="alert bad"><strong>${card.name}'s ${shortDate(status.missed[0])} payment was missed.</strong> ${lateAdvice(card, status)} <a href="#paychecks" data-action="tab" data-tab="paychecks">It's on your current paycheck →</a></div>`)
   }
 
   const soon = ledger.all("cards").map(card => ({ card, status: ledger.statusFor(card) })).filter(({ status }) => status?.state === "due" && status.daysLeft <= 3)
