@@ -4,6 +4,7 @@
 
 import { Ledger } from "./ledger.js"
 import { buildCalendar } from "./calendar.js"
+import { renderToday } from "./today.js"
 import { renderPlan, renderWhatIf } from "./plan.js"
 import { renderPaychecks } from "./paychecks.js"
 import { renderCards } from "./cards.js"
@@ -11,8 +12,10 @@ import { renderBudget, renderSavingsWhatIf } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
 import { renderCloset, paidTo } from "./closet.js"
-import { FORMS, renderForm, readForm, photoInForm, renderPaymentForm, renderSaleForm, renderCheckIn, readCheckIn, renderOfferForm } from "./forms.js"
+import { FORMS, renderForm, readForm, photoInForm, renderPaymentForm, renderSaleForm, renderCheckIn, readCheckIn, renderOfferForm, renderOddsForm } from "./forms.js"
 import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
+import { renderOdds, playingFutures } from "./odds.js"
+import { guessSetbacks } from "./odds_engine.js"
 import { html, parseNumber, typeDate, money } from "./helpers.js"
 import { renderRecap } from "./trophies.js"
 import { buildExpenseReport } from "./expense_report.js"
@@ -22,13 +25,15 @@ import { monthKey } from "./wins.js"
 import { isoDate } from "./pay_schedule.js"
 import { Photos, PHOTO_BACKUP } from "./photos.js"
 
+// A screen that opens from a tab, rather than the tab bar, keeps that tab lit.
 const TABS = {
+  today: { title: "Today", render: renderToday },
+  paychecks: { title: "Paychecks", render: renderPaychecks, under: "today" },
   plan: { title: "Payoff Plan", render: renderPlan },
-  paychecks: { title: "Paychecks", render: renderPaychecks },
   cards: { title: "Credit Cards", render: renderCards },
   budget: { title: "Budget", render: renderBudget },
-  maintenance: { title: "Maintenance", render: renderMaintenance },
-  closet: { title: "Closet for Cash", render: renderCloset, under: "maintenance" },
+  stuff: { title: "Stuff", render: renderMaintenance },
+  closet: { title: "Closet for Cash", render: renderCloset, under: "stuff" },
   more: { title: "Settings", render: renderMore }
 }
 
@@ -38,21 +43,22 @@ const main = document.querySelector("main")
 const title = document.querySelector("header h1")
 const dialog = document.querySelector("dialog")
 
-// Screen state that isn't worth saving: which month the Paychecks tab shows,
+// Screen state that isn't worth saving: which month the Paychecks screen shows,
 // and which thing's maintenance log is open.
 const view = { monthOffset: 0, assetId: null, category: null }
 
 function currentTab() {
   const tab = location.hash.slice(1)
-  return TABS[tab] ? tab : "plan"
+  return TABS[tab] ? tab : "today"
 }
 
 function render() {
-  const tab = currentTab()
-  title.textContent = TABS[tab].title
-  main.innerHTML = TABS[tab].render(ledger, view)
+  const name = currentTab()
+  const tab = TABS[name]
+  title.textContent = tab.title
+  main.innerHTML = tab.render(ledger, view)
   photos.show(main)
-  document.querySelectorAll("nav [data-tab]").forEach(link => link.toggleAttribute("aria-current", link.dataset.tab === (TABS[tab].under ?? tab)))
+  document.querySelectorAll("nav [data-tab]").forEach(link => link.toggleAttribute("aria-current", link.dataset.tab === (tab.under ?? name)))
 }
 
 function showTab(tab) {
@@ -75,7 +81,7 @@ const actions = {
   edit: ({ kind, id }) => openForm(kind, id),
   "close-dialog": () => dialog.close(),
 
-  // Checking things off on the Paychecks tab.
+  // Checking things off a paycheck.
   "toggle-paid"(data) {
     const step = stepFrom(data)
     if (ledger.payment(step.key)) ledger.undo(step.key)
@@ -148,6 +154,12 @@ const actions = {
   offer() {
     dialog.innerHTML = renderOfferForm(ledger.plan().cards)
     dialog.showModal()
+  },
+
+  odds() {
+    dialog.innerHTML = renderOddsForm(playingFutures, { typed: ledger.data.setbacks, guesses: guessSetbacks(ledger) })
+    dialog.showModal()
+    answerOdds()
   },
 
   strategy: ({ strategy }) => ledger.update({ strategy }),
@@ -265,6 +277,7 @@ dialog.addEventListener("submit", event => {
   const form = event.target
   const { kind } = form.dataset
   if (kind === "offer") return showAnswer(form)
+  if (kind === "odds") return runAgain(form)
 
   const { record, error, ...checkIn } = kind === "checkin" ? readCheckIn(form) : readForm(form)
 
@@ -378,6 +391,25 @@ function showAnswer(form) {
   form.querySelector("[data-offer-result]").scrollIntoView({ behavior: "smooth", block: "start" })
 }
 
+// A thousand futures take a moment, so the sheet opens (or scrolls up) first.
+function answerOdds() {
+  const result = dialog.querySelector("[data-odds-result]")
+  result.innerHTML = playingFutures
+  setTimeout(() => { result.innerHTML = renderOdds(ledger) }, 50)
+}
+
+// Keeps the setbacks you typed, then plays it all again with them.
+function runAgain(form) {
+  const { record, error } = readForm(form)
+  document.activeElement.blur()
+  dialog.scrollTo({ top: 0, behavior: "smooth" })
+  if (error) return form.querySelector("[data-odds-result]").innerHTML = html`<p class="error">${error}</p>`
+
+  const { id, ...setbacks } = record
+  ledger.update({ setbacks })
+  answerOdds()
+}
+
 // Dates are typed as digits; slashes appear as you go.
 document.addEventListener("input", event => {
   const { format } = event.target.dataset
@@ -418,7 +450,7 @@ async function restore(input) {
       celebrate(`📷 ${count} ${count === 1 ? "photo" : "photos"} restored`)
     } else if (confirm("Replace everything on this phone with the backup?")) {
       ledger.import(backup)
-      showTab("plan")
+      showTab("today")
     }
   } catch (error) {
     alert(error instanceof SyntaxError ? "That file couldn't be read." : error.message)
@@ -460,7 +492,17 @@ function showNextToast() {
 }
 
 window.addEventListener("hashchange", render)
-render()
+
+// Always open on Today, even from a Home Screen icon saved when Plan came first.
+showTab("today")
+
+// Left open overnight, Today should still mean today.
+let shownOn = today()
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || shownOn === today()) return
+  shownOn = today()
+  render()
+})
 
 // Work offline, and ask iOS not to clear our storage.
 navigator.serviceWorker?.register("service-worker.js")

@@ -24,7 +24,7 @@ export function renderCards(ledger) {
         ${cards.length ? cards.map(c => card(c, ledger.statusFor(c), c.id === boss?.id)) : html`<li class="row muted">${ledger.defeated.length ? "Every card is paid off! 🎉" : "No cards yet."}</li>`}
       </ul>
       <button class="primary wide" data-action="new" data-kind="cards">Add credit card</button>
-      <p class="note">Payments you check off on the Paychecks tab lower these balances. Check in when a statement arrives to catch interest and new charges.</p>
+      <p class="note">Payments you check off on the Today tab lower these balances. Check in when a statement arrives to catch interest and new charges.</p>
     </section>
 
     ${plan ? lowerRate() : ""}

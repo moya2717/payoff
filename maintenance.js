@@ -106,7 +106,7 @@ function renderAsset(ledger, asset) {
 
   return html`
     <section class="subnav">
-      <button class="link" data-action="assets">‹ Maintenance</button>
+      <button class="link" data-action="assets">‹ Stuff</button>
       <button class="link" data-action="edit" data-kind="assets" data-id="${asset.id}">Edit</button>
     </section>
 

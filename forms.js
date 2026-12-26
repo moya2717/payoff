@@ -1,5 +1,5 @@
 // One <dialog>, ten kinds of records, plus checking off a payment, marking something
-// sold, the monthly check-in, and trying out a lower rate. Each kind is described by its fields;
+// sold, the monthly check-in, trying out a lower rate, and running your odds. Each kind is described by its fields;
 // the form is built from that description, so adding a field is one line.
 //
 // Everything is typed on the number pad or tapped. No wheels, no pickers:
@@ -140,7 +140,7 @@ export const FORMS = {
     ]
   },
 
-  // Checking something off on the Paychecks tab, with the real amount and date.
+  // Checking something off a paycheck, with the real amount and date.
   payment: {
     noun: "payment",
     fields: [
@@ -171,6 +171,17 @@ export const FORMS = {
     ]
   },
 
+  // The setbacks the odds engine throws at you. Blank uses its guess.
+  odds: {
+    noun: "setback",
+    fields: [
+      { name: "surpriseEvery", label: "A surprise bill, every", ...months, hint: "Months between car repairs, vet visits, and the like." },
+      { name: "surpriseCost", label: "What it costs", ...money, hint: "Skip anything your spending budget already covers." },
+      { name: "shortEvery", label: "A bad month, every", ...months, hint: "Months between ones with less pay or too much spending." },
+      { name: "shortBy", label: "How short you are", ...money, hint: "What's missing by the end of it." }
+    ]
+  },
+
   cards: {
     noun: "credit card",
     fields: [
@@ -179,7 +190,7 @@ export const FORMS = {
       { name: "apr", label: "APR (%)", ...rate, required: true, hint: "The purchase APR on your statement." },
       { name: "minimumPayment", label: "Minimum payment", ...money, hint: "Leave blank to estimate (1% + interest, at least $25)." },
       { name: "dueDay", label: "Due day of month", ...day },
-      { name: "lastPaymentAmount", label: "Last payment", ...money, hint: "What you paid most recently. Checking off a payment on the Paychecks tab fills this in for you." },
+      { name: "lastPaymentAmount", label: "Last payment", ...money, hint: "What you paid most recently. Checking off a payment on the Today tab fills this in for you." },
       { name: "lastPaymentOn", label: "Last payment date", type: "date", hint: "With the due day, this tells Payoff whether you're paid up, and what to pay if one was missed." },
       { name: "monthlyCharges", label: "New charges per month", ...money, hint: "Spending you'll keep putting on this card that isn't already in your Budget tab. It's added to the balance every month." },
       { name: "creditLimit", label: "Credit limit", ...money, hint: "Optional. Shows how much of your limit you're using." },
@@ -297,6 +308,29 @@ export function renderOfferForm(cards) {
       </div>
 
       <div data-offer-result aria-live="polite">${waitingForOffer}</div>
+    </form>
+  `
+}
+
+// Your odds up top, and the guesses behind them below, ready to change.
+export function renderOddsForm(answer, { typed, guesses }) {
+  const fields = FORMS.odds.fields.map(field => ({ ...field, placeholder: guesses[field.name] }))
+
+  return html`
+    <form method="dialog" data-kind="odds" novalidate>
+      <header>
+        <button type="button" class="link" data-action="close-dialog">Close</button>
+        <h2>The odds engine</h2>
+        <button type="submit" class="link strong">Run</button>
+      </header>
+
+      <div data-odds-result aria-live="polite">${answer}</div>
+
+      <h3>What could go wrong</h3>
+      <div class="fields">
+        ${fields.map((field, i) => renderField(field, typed, fields, i === fields.length - 1))}
+      </div>
+      <p class="note">The gray numbers are guesses. Type your own and tap Run, or clear one to go back to the guess.</p>
     </form>
   `
 }

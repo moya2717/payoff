@@ -71,7 +71,7 @@ export function paidTo(ledger, item) {
 }
 
 function back() {
-  return html`<section class="subnav"><button class="link" data-action="tab" data-tab="maintenance">‹ Maintenance</button></section>`
+  return html`<section class="subnav"><button class="link" data-action="tab" data-tab="stuff">‹ Stuff</button></section>`
 }
 
 function toSend(ledger, sold) {
