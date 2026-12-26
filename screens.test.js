@@ -52,6 +52,7 @@ const todayWith = (bills = []) => {
       cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90, dueDay: 5, lastPaymentAmount: 90, lastPaymentOn: "2027-01-04" }],
       incomes: [{ id: "i", name: "Job", frequency: "biweekly", paycheck: 1500, payday: "2027-02-05" }],
       accounts: { checking: 1000, savings: null },
+      typedAt: { checking: new Date(2027, 1, 4).getTime() },
       bills
     })))
   } finally { mock.timers.reset() }
@@ -63,15 +64,15 @@ const assertInOrder = (page, texts) => {
   assert.deepEqual(places, [...places].sort((a, b) => a - b))
 }
 
-test("today says what to do in one place: warnings, the date, the weather, what's safe to spend, then this paycheck", () => {
-  assertInOrder(todayWith(), ["payment was missed", "Debt-free by", "Money weather", "Safe to spend", "This paycheck", "Pay this first"])
+test("today says what to do in one place: warnings, the date, the forecast, what's safe to spend, then this paycheck", () => {
+  assertInOrder(todayWith(), ["payment was missed", "Debt-free by", "Money forecast", "Safe to spend", "This paycheck", "Pay this first"])
 })
 
-test("a storm moves the weather above the date, and shows it once", () => {
+test("running out moves the forecast above the date, and shows it once", () => {
   const today = todayWith([{ id: "r", name: "Rent", amount: 3000, dueDay: 12 }])
 
   assertInOrder(today, ["payment was missed", "Checking runs out", "Debt-free by", "Safe to spend"])
-  assert.equal(today.split("Money weather").length, 2)
+  assert.equal(today.split("Money forecast").length, 2)
 })
 
 test("the monthly amounts show once: on Today until paydays are known, then on Plan", () => {

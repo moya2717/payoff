@@ -12,6 +12,8 @@ import { PaycheckPlan } from "./paycheck_plan.js"
 import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
 import { paymentStatus, dueCovered, dueCoveredBy } from "./card_status.js"
 import { BADGES, newBadges, onTimeStreak, monthKey, nextMonth } from "./wins.js"
+import { SpendingPace } from "./spending_pace.js"
+import { CheckIn } from "./check_in.js"
 import { round, isSet, sum } from "./helpers.js"
 
 const EMPTY = {
@@ -31,6 +33,8 @@ const EMPTY = {
   startDebt: null,
   lastCheckIn: null,
   checkIns: 0,
+  typedAt: {}, // when you last typed each balance: checking, savings, and every card by id
+  stretches: [], // what left checking, or landed on a card, between two of those times
   badges: {},
   history: {},
   recapSeen: null,
@@ -273,14 +277,15 @@ export class Ledger extends EventTarget {
   // Checks something off: a paycheck lands in checking, a bill or card payment
   // leaves it, savings moves across, and a card payment lowers that card's
   // balance. Each payment remembers exactly what it changed, so undo puts it back.
-  // Money that never sat in checking (cash for a sold jacket) doesn't come out of it.
-  markDone({ key, type, refId = null, name, amount, on = isoDate(new Date()), check = null, fromChecking = true }) {
+  // Money that never sat in checking (cash for a sold jacket), or that's already in the
+  // balance you just typed, doesn't change it.
+  markDone({ key, type, refId = null, name, amount, on = isoDate(new Date()), check = null, movesChecking = true }) {
     const existing = this.payment(key)
     if (existing) this.#reverse(existing)
 
     amount = round(Number(amount) || 0)
     const changes = { checking: 0, savings: 0, card: 0 }
-    if (this.tracks("checking")) changes.checking = type === "paycheck" ? amount : fromChecking ? -amount : 0
+    if (this.tracks("checking") && movesChecking) changes.checking = type === "paycheck" ? amount : -amount
     if (type === "savings" && this.tracks("savings")) changes.savings = amount
 
     const card = CARD_PAYMENTS.includes(type) && this.find("cards", refId)
@@ -399,26 +404,70 @@ export class Ledger extends EventTarget {
     return { amount: round(checking - owed - fromCloset), owed, fromCloset, check, received: Boolean(this.receiptFor(check).payment) }
   }
 
-  // Statement balances and account balances, typed in once a month or so.
-  checkIn({ balances = {}, accounts = {} }) {
-    for (const [id, balance] of Object.entries(balances)) {
-      const card = this.find("cards", id)
-      if (card) card.balance = balance
-    }
-    Object.assign(this.data.accounts, accounts)
-    this.data.lastCheckIn = isoDate(new Date())
-    this.data.checkInAt = Math.max(Date.now(), (Number(this.data.checkInAt) || 0) + 2)
+  // Balances from your bank and statements, whichever ones you typed. done is what
+  // had already been paid by then; left out, it's whatever the balances suggest.
+  checkIn({ balances = {}, accounts = {}, done }) {
+    const checkIn = new CheckIn(this, { balances, accounts })
+    const steps = checkIn.steps.filter(({ key }) => (done ?? checkIn.likely).includes(key))
+    checkIn.stretches(done).forEach(stretch => this.#learn(stretch))
+
+    // What you typed has the last word, so it goes in after the steps.
+    const typedChecking = isSet(checkIn.accounts.checking)
+    for (const { due, ...step } of steps) this.markDone({ ...step, on: isoDate(due), movesChecking: !typedChecking })
+    for (const [id, balance] of Object.entries(checkIn.balances)) this.find("cards", id).balance = balance
+    Object.assign(this.data.accounts, checkIn.accounts)
+    this.#noteTyped(...Object.keys(checkIn.balances), ...Object.keys(checkIn.accounts))
+
+    // Typing only your bank balances doesn't put off the monthly look at your cards.
+    if (Object.keys(checkIn.balances).length || !typedChecking || !this.data.cards.length) this.data.lastCheckIn = isoDate(new Date())
     this.data.checkIns = (Number(this.data.checkIns) || 0) + 1
-
-    // Today's checking balance already includes today's paycheck.
-    const check = isSet(accounts.checking) && this.payroll.isDated && this.currentCheck()
-    const receipt = check && this.receiptFor(check)
-    if (receipt && !receipt.payment) {
-      const { payment, ...entry } = receipt
-      this.data.payments.push({ ...entry, refId: null, on: this.data.lastCheckIn, changes: { checking: 0, savings: 0, card: 0 } })
-    }
-
     this.#commit()
+  }
+
+  // Everything due by now that isn't checked off: on the check you're living on, or
+  // since you last typed your checking balance. It may have been paid without a word.
+  // A paycheck from before then is already in the balance, so nothing's owed on it.
+  unticked(now = new Date()) {
+    const today = startOfDay(now)
+    const since = this.typedOn("checking") ?? today
+    const steps = [-2, -1, 0].flatMap(offset => this.checksIn(addMonths(today, offset), today)).filter(check => check.payday <= today).flatMap(check => {
+      const isCurrent = check.until > today
+      const receipt = { ...this.receiptFor(check), due: check.payday, owed: check.payday >= since ? check.amount : 0 }
+      const steps = this.checklist(check).map(({ item, ...step }) => ({ ...step, due: item?.due ?? check.payday }))
+      return [
+        ...(receipt.payment || !isCurrent && !receipt.owed ? [] : [receipt]),
+        ...steps.filter(({ type, owed, due }) => owed > 0 && due <= today && (isCurrent || due > since && type !== "extra"))
+      ]
+    })
+    // A missed payment can sit on two checks at once, and as a minimum next to its
+    // past-due line. It's still one payment.
+    return steps.filter((step, i) => i === steps.findIndex(({ key }) => key === step.key)
+      && !(step.type === "pastdue" && steps.some(({ type, refId }) => type === "card" && refId === step.refId)))
+  }
+
+  // How fast everyday money leaves checking, and how fast new charges land on a card.
+  pace(now = new Date()) { return new SpendingPace(this.#stretchesOf("checking"), { budget: this.spendingTotal * 12 / 365, now }) }
+  chargesPace(card, now = new Date()) { return new SpendingPace(this.#stretchesOf(card.id), { now }) }
+
+  #stretchesOf(account) { return this.data.stretches.filter(stretch => stretch.account === account) }
+
+  // Two balances typed on the same day are one: the second corrects the first.
+  #learn(stretch) {
+    const last = this.#stretchesOf(stretch.account).at(-1)
+    if (last?.on === stretch.on) last.spent = round(last.spent + stretch.spent)
+    else if (stretch.from < stretch.on) this.data.stretches.push(stretch)
+  }
+
+  typedOn(account) {
+    const at = this.data.typedAt[account]
+    return at ? startOfDay(new Date(at)) : null
+  }
+
+  // Always later than the time before, so an expense logged in between keeps its place.
+  #noteTyped(...accounts) {
+    for (const account of accounts) {
+      this.data.typedAt[account] = Math.max(Date.now(), (this.data.typedAt[account] ?? 0) + 2)
+    }
   }
 
   daysSinceCheckIn(now = new Date()) {
@@ -493,7 +542,7 @@ export class Ledger extends EventTarget {
     const card = this.saleCard
     const amount = Math.min(this.unsent(item), Number(card?.balance) || 0)
     if (amount <= 0) return
-    this.markDone({ key: `sale:${id}:${this.salePayments(item).length + 1}`, type: "sale", refId: card.id, name: item.name, amount, fromChecking: this.#inChecking(item) })
+    this.markDone({ key: `sale:${id}:${this.salePayments(item).length + 1}`, type: "sale", refId: card.id, name: item.name, amount, movesChecking: this.#inChecking(item) })
   }
 
   unsendSale(id) { this.salePayments({ id }).forEach(payment => this.undo(payment.key)) }
@@ -515,7 +564,12 @@ export class Ledger extends EventTarget {
   }
 
   // A balance you typed in after a sale already has its money in it.
-  #inChecking(item) { return Boolean(this.data.checkInAt) && isoDate(new Date(this.data.checkInAt)) > item.soldOn }
+  #inChecking(item, typedOn = this.typedOn("checking")) { return Boolean(typedOn) && isoDate(typedOn) > item.soldOn }
+
+  // Sales that a balance typed today would have in it, and the last one didn't.
+  closetMoneySince(today) {
+    return sum(this.sold.filter(item => this.#inChecking(item, today) && !this.#inChecking(item)).map(item => ({ amount: this.unsent(item) })), "amount")
+  }
 
   // Maintenance
 
@@ -562,9 +616,9 @@ export class Ledger extends EventTarget {
     delete entry.applied
     const amount = Number(entry.amount) || 0
     // Something that repeats is tracked as spending, not taken out of balances each time.
-    if (!entry.paidFrom || amount <= 0 || repeats(entry) || !this.#sinceCheckIn(entry.date)) return
+    if (!entry.paidFrom || amount <= 0 || repeats(entry) || !this.#sinceTyped(entry)) return
 
-    const applied = { at: Math.max(Date.now(), (Number(this.data.checkInAt) || 0) + 1), checking: 0, savings: 0, card: 0, cardId: null }
+    const applied = { at: Math.max(Date.now(), (this.data.typedAt[accountOf(entry)] ?? 0) + 1), checking: 0, savings: 0, card: 0, cardId: null }
     if (entry.paidFrom === "checking" && this.tracks("checking")) applied.checking = -amount
     if (entry.paidFrom === "savings" && this.tracks("savings")) applied.savings = -amount
     if (entry.paidFrom.startsWith("card:") && this.find("cards", entry.paidFrom.slice(5))) {
@@ -578,15 +632,15 @@ export class Ledger extends EventTarget {
   // Undone only if a check-in hasn't already folded it into your balances.
   #unspend(entry) {
     const { applied } = entry
-    if (applied && !(Number(this.data.checkInAt) >= applied.at)) this.#apply(applied, applied.cardId, -1)
+    if (applied && !(this.data.typedAt[accountOf(entry)] >= applied.at)) this.#apply(applied, applied.cardId, -1)
     delete entry.applied
   }
 
-  #sinceCheckIn(iso) {
-    const date = parseDate(iso)
+  #sinceTyped(entry) {
+    const date = parseDate(entry.date)
     if (!date) return false
-    const checkedIn = parseDate(this.data.lastCheckIn)
-    return checkedIn ? date >= checkedIn : daysBetween(date, new Date()) <= 31
+    const typedOn = this.typedOn(accountOf(entry))
+    return typedOn ? date >= typedOn : daysBetween(date, new Date()) <= 31
   }
 
   // Budget for a thing's upkeep as a spending category, so repairs are saved
@@ -716,12 +770,22 @@ export class Ledger extends EventTarget {
     if (existing && kind === "upkeep") this.#unspend(existing)
     if (!existing && kind === "cards") this.#shiftStart(Number(attributes.balance) || 0)
     if (kind === "cards") attributes = { ...attributes, ...this.#aboutLastPayment(existing, { ...existing, ...attributes }) }
+    if (existing && kind === "cards") this.#noteCard(existing, attributes)
     const record = existing ? Object.assign(existing, attributes) : { ...attributes, id: crypto.randomUUID() }
     if (!existing) this.data[kind].push(record)
+    if (!existing && kind === "cards") this.#noteTyped(record.id)
     if (kind === "upkeep") this.#spend(record)
     if (kind === "cards") this.data.lastCheckIn = isoDate(new Date())
     this.#commit()
     return record
+  }
+
+  // A new balance typed on the card itself says as much as a check-in does.
+  #noteCard({ id }, { balance }) {
+    const checkIn = isSet(balance) && new CheckIn(this, { balances: { [id]: balance } })
+    if (!checkIn || !(id in checkIn.balances)) return
+    checkIn.stretches([]).forEach(stretch => this.#learn(stretch))
+    this.#noteTyped(id)
   }
 
   // When you type in a different last payment: the minimum it had to meet. If its
@@ -807,12 +871,23 @@ function upgrade({ pay, ...data }) {
   upgraded.assets = upgraded.assets.map(asset => asset.category ? asset : { ...asset, category: guessCategory(asset.name) })
   upgraded.history = { ...data.history }
   upgraded.setbacks = { ...data.setbacks }
+  upgraded.typedAt = { ...data.typedAt ?? typedAtOnce(data) }
   upgraded.cards = upgraded.cards.map(card => card.lastPaymentOn ? { ...card, lastPaymentMinimum: card.lastPaymentMinimum ?? minimumCentsFor(card) / 100 } : card)
   if (!data.incomes && pay && (Number(pay.paycheck) > 0 || pay.payday || pay.firstDay)) {
     upgraded.incomes = [{ ...pay, name: "My paycheck", id: crypto.randomUUID() }]
   }
   return upgraded
 }
+
+// Earlier versions kept one time for every balance.
+function typedAtOnce({ checkInAt, lastCheckIn, accounts = {}, cards = [] }) {
+  const at = Number(checkInAt) || parseDate(lastCheckIn)?.getTime()
+  if (!at) return {}
+  return Object.fromEntries([...Object.keys(accounts).filter(name => isSet(accounts[name])), ...cards.map(({ id }) => id)].map(account => [account, at]))
+}
+
+// "checking", "savings", "cash", or a card's id.
+function accountOf({ paidFrom }) { return paidFrom.replace("card:", "") }
 
 // What's left to pay on a line. A minimum still owes what it was short when you
 // paid it; extra and past-due money owes whatever hasn't been sent.

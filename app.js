@@ -3,6 +3,7 @@
 // records that's instant, and it means there's no view state to get out of sync.
 
 import { Ledger } from "./ledger.js"
+import { CheckIn } from "./check_in.js"
 import { buildCalendar } from "./calendar.js"
 import { renderToday } from "./today.js"
 import { renderPlan, renderWhatIf } from "./plan.js"
@@ -151,9 +152,12 @@ const actions = {
   },
 
   "check-in"() {
-    dialog.innerHTML = renderCheckIn(ledger.all("cards"), ledger.data.accounts)
+    dialog.innerHTML = renderCheckIn(ledger.all("cards"), ledger.data.accounts, new CheckIn(ledger).steps)
     dialog.showModal()
+    dialog.querySelector("input[type=text]").focus()
   },
+
+  "count-charges": ({ id, amount }) => ledger.save("cards", { id, monthlyCharges: Number(amount) }),
 
   offer() {
     dialog.innerHTML = renderOfferForm(ledger.plan().cards)
@@ -407,6 +411,18 @@ function answerOffer(form, ifIncomplete = () => waitingForOffer) {
   const { record, error } = readForm(form)
   form.querySelector("[data-offer-result]").innerHTML = error ? ifIncomplete(error) : renderRateOffer(ledger, record)
 }
+
+// As you type your balances, what they say went through checks itself off. Whatever
+// you tap yourself stays the way you left it.
+dialog.addEventListener("input", ({ target }) => {
+  if (target.form?.dataset.kind !== "checkin") return
+  if (target.name === "done") return target.dataset.yours = "yes"
+
+  const { error, ...typed } = readCheckIn(target.form)
+  if (error) return
+  const { likely } = new CheckIn(ledger, typed)
+  target.form.querySelectorAll("[name=done]:not([data-yours])").forEach(box => { box.checked = likely.includes(box.value) })
+})
 
 // Tapping Check puts the keyboard away and brings the answer into view.
 function showAnswer(form) {

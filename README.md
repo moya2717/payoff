@@ -9,7 +9,7 @@ Your data never leaves your phone.
 
 ## The five tabs
 
-- **Today**: what to do now. Warnings, your debt-free date, the money weather, what's
+- **Today**: what to do now. Warnings, your debt-free date, the money forecast, what's
   safe to spend, and this paycheck's checklist. **All paychecks** opens every other month.
 - **Plan**: your real odds, the strategy, your current boss, the payoff order, what each card gets
   this month, and the what-ifs.
@@ -41,8 +41,11 @@ Settings, backups, and reports are behind the gear.
   paycheck still has to pay before the next payday.
 - **No double counting**: "Pay this month" shows only what's left once you've
   checked payments off.
-- **Monthly check-in**: one screen to type every card's statement balance plus
-  checking and savings. Today nudges you when it's been over a month.
+- **Check-in**: one screen to type your balances: checking, savings, and every card. Type
+  the ones that changed. Payoff works out what happened from there, so you don't have to
+  log every transaction: it checks off the bills and payments your balances show, and
+  the rest is what you spent. Tap anything it got wrong before you save. Today nudges
+  you when it's been over a month since you looked at your cards.
 - **Progress**: a "paid off so far" bar, and a 🎉 when a card hits $0.
 - **Boss fights**: every card is a boss to beat. Your focus card is the current boss; defeated cards go on the trophy shelf.
 - **Days closer**: each card payment you check off tells you how many days
@@ -67,10 +70,12 @@ Settings, backups, and reports are behind the gear.
   items already on the list, and take the bundle apart if it doesn't sell.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
-- **Money weather** (Today tab): the next two weeks of your checking account, a
-  tile a day. Sun means you're fine, rain means under $100 is left, and a storm
-  means you'd run out before payday. It says which bills cause it and what would
-  clear it, and a coming storm moves to the top of the screen.
+- **Money forecast** (Today tab): the lowest checking gets before payday and on which
+  day, with a line of where it's heading and the range it should land in. It learns
+  what you really spend from the balances you type, takes that off for the days since,
+  and says how far off it was last time. When you'd run out, it moves to the top of the
+  screen and says which bills cause it and what would cover it. It also tells you what's
+  landing on each card in new charges when your plan doesn't count on it.
 - **What are my real odds?** (Plan tab): plays your future 1,000 times with
   surprise bills and bad months thrown in, and tells you how often you're still
   debt-free on time, when you more likely will be, and which change helps most.
@@ -175,7 +180,9 @@ one-person framework"):
   - `report_parts.js`: the shared look of both PDFs.
   - `pay_schedule.js`: every payday, and which months get extra checks.
   - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
-  - `money_weather.js`: checking, day by day, for the next two weeks.
+  - `money_forecast.js`: checking, day by day, to the next payday.
+  - `check_in.js`: what happened since last time, from the balances you type.
+  - `spending_pace.js`: how fast everyday money leaves, and how sure we are.
   - `odds_engine.js`: the payoff plan, played 1,000 times with setbacks.
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
@@ -203,7 +210,8 @@ index.html, app.css     the page shell, tab bar, and iOS-style look
 app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
-money_weather.js, odds_engine.js,
+money_forecast.js, check_in.js, spending_pace.js,
+odds_engine.js,
 calendar.js, upkeep.js, pdf_document.js,
 expense_report.js, closet_list.js, photos.js,
 cutout.js, cutout_worker.js
@@ -212,7 +220,7 @@ today.js, plan.js, paychecks.js,
 cards.js, budget.js, maintenance.js,
 closet.js, more.js      one render function per screen (views)
 lower_rate.js           the answer to "would a lower rate help?"
-weather.js, odds.js     money weather and the odds engine, on screen
+forecast.js, odds.js    the money forecast and the odds engine, on screen
 trophies.js             bosses, trophy shelf, and the monthly recap
 charts.js               small SVG charts
 forms.js                add/edit forms, built from field lists
@@ -243,9 +251,20 @@ compares interest plus the fee. Savings of less than $25, or less than a month o
 the interest the offer would save, are too close to call: a transfer can easily
 take that long to go through.
 
-Money weather follows the paycheck checklist, so it can never disagree with it:
-bills leave on their due dates, savings and extra card payments leave on payday,
-and everyday spending goes out evenly from tomorrow on.
+The money forecast follows the paycheck checklist: bills leave on their due dates, and
+savings and extra card payments leave on payday. If those still hadn't gone out three days
+after payday when you typed your balance, it stops counting on them and says so.
+
+Everyday spending comes from your balances. Checking should hold what it did, plus the
+paychecks that landed, minus what's been checked off. If more is missing, a bill that was
+due explains it when at least half its amount is gone. So does a card that fell or savings that
+grew. The rest is everyday spending. A card that owes more than it did, plus
+interest, has new charges. Your budget counts as much as two weeks of real spending, only
+the last 60 days count, and a wild week counts as twice the usual at most.
+
+We tried it on made-up households, day by day, against what happened next. The range held
+about 8 times in 10 for people who send the extra payments Payoff suggests. It's less sure
+when you send other amounts, or only type your checking balance.
 
 The odds engine runs the same payoff plan with setbacks added. Every month there's
 a 1 in 6 chance of a surprise bill, and a 1 in 6 chance of a bad month, until you

@@ -84,6 +84,41 @@ export function countMonths(series, { title, category, unit = "time", units = `$
   `
 }
 
+// Where a balance is heading, a point a day: the line, the range it should land in,
+// and the days money moves. days: [{ on, balance, low, high, moves }]
+export function balanceLine(days, { title, detailOf }) {
+  const top = niceMax(Math.max(...days.map(day => day.high)))
+  const bottom = Math.min(0, ...days.map(day => day.low))
+  const slot = (WIDTH - LEFT) / days.length
+  const x = i => LEFT + (i + 0.5) * slot
+  const y = value => TOP + (top - value) / (top - bottom) * (HEIGHT - BOTTOM - TOP)
+  const path = values => values.map((value, i) => `${i ? "L" : "M"}${point(x(i))},${point(y(value))}`).join("")
+  const edge = days.map((day, i) => `L${point(x(i))},${point(y(day.low))}`).reverse().join("")
+  const lowest = days.reduce((low, day, i) => day.balance < days[low].balance ? i : low, 0)
+  const labelEvery = Math.ceil(days.length / 5)
+
+  return html`
+    <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${title}">
+      ${grid(top, y)}
+      <path class="range" d="${path(days.map(day => day.high))}${edge}Z"></path>
+      <path class="line" d="${path(days.map(day => day.balance))}"></path>
+      ${days.map(({ on, moves, balance }, i) => html`
+        ${moves.length ? html`<circle class="${moves.some(({ amount }) => amount > 0) ? "payday" : "bill"}" cx="${point(x(i))}" cy="${point(y(balance))}" r="4"></circle>` : ""}
+        ${i % labelEvery === 0 ? html`<text x="${point(x(i))}" y="${HEIGHT - 4}" class="axis" text-anchor="middle">${on.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</text>` : ""}`)}
+      <text x="${point(Math.min(Math.max(x(lowest), LEFT + 16), WIDTH - 16))}" y="${point(y(days[lowest].balance) + 15)}" class="value" text-anchor="middle">${money(Math.round(days[lowest].balance), { whole: true })}</text>
+      ${days.map((day, i) => html`<rect class="hit" x="${point(LEFT + i * slot)}" y="0" width="${point(slot)}" height="${HEIGHT}" data-action="chart-detail" data-detail="${detailOf(day)}"></rect>`)}
+    </svg>
+    <ul class="legend">
+      <li><span class="swatch payday"></span>Payday</li>
+      <li><span class="swatch bill"></span>Bills</li>
+      <li><span class="swatch range"></span>Likely range</li>
+    </ul>
+    <p class="chart-detail">Tap a day to see what moves the money.</p>
+  `
+}
+
+function point(number) { return Math.round(number * 10) / 10 }
+
 // Ranked totals as horizontal bars, each labeled with its value.
 // rows: [{ label, total, color }]
 export function rankedBars(rows, { title }) {
@@ -133,11 +168,11 @@ function trendSentence(series, plural) {
   return `Last 3 months: ${plural(recent)}, ${direction} ${before} the 3 before.`
 }
 
-// Round the axis top up to 1, 2, 2.5, or 5 times a power of ten.
+// Round the axis top up to 1, 2, 2.5, 4, or 5 times a power of ten.
 function niceMax(value) {
   if (!(value > 0)) return 100
   const power = 10 ** Math.floor(Math.log10(value))
-  return [1, 2, 2.5, 5, 10].map(step => step * power).find(step => step >= value)
+  return [1, 2, 2.5, 4, 5, 10].map(step => step * power).find(step => step >= value)
 }
 
 function monthLetter(date) { return date.toLocaleDateString("en-US", { month: "narrow" }) }

@@ -1,5 +1,5 @@
 // One <dialog>, ten kinds of records, plus checking off a payment, marking something
-// sold, the monthly check-in, trying out a lower rate, and running your odds. Each kind is described by its fields;
+// sold, updating your balances, trying out a lower rate, and running your odds. Each kind is described by its fields;
 // the form is built from that description, so adding a field is one line.
 //
 // Everything is typed on the number pad or tapped. No wheels, no pickers:
@@ -9,7 +9,7 @@
 import { FREQUENCIES } from "./pay_schedule.js"
 import { CATEGORIES, ENTRY_TYPES, REPEATS } from "./upkeep.js"
 import { waitingForOffer } from "./lower_rate.js"
-import { html, isSet, money as dollars, parseNumber, parseTypedDate, parseTypedMonth, showDate, showMonth } from "./helpers.js"
+import { html, isSet, money as dollars, parseNumber, parseTypedDate, parseTypedMonth, shortDate, showDate, showMonth } from "./helpers.js"
 
 const money = { type: "money", inputmode: "decimal", placeholder: "0.00" }
 const rate = { type: "rate", inputmode: "decimal", placeholder: "0.00" }
@@ -335,13 +335,14 @@ export function renderOddsForm(answer, { typed, guesses }) {
   `
 }
 
-// Once a month (or whenever): every card's balance, checking, and savings on one screen.
-export function renderCheckIn(cards, accounts) {
+// Whenever you look at your bank: type the balances that changed, and leave the rest.
+export function renderCheckIn(cards, accounts, steps = []) {
   const fields = [
-    ...cards.map(card => ({ name: `card:${card.id}`, label: card.name, ...money, required: true })),
     { name: "checking", label: "Checking", ...money, hint: "Leave blank if you'd rather not track it." },
-    { name: "savings", label: "Savings", ...money }
+    { name: "savings", label: "Savings", ...money },
+    ...cards.map(card => ({ name: `card:${card.id}`, label: card.name, ...money, required: true }))
   ]
+  const cardsStart = 2
   const record = {
     ...Object.fromEntries(cards.map(card => [`card:${card.id}`, card.balance])),
     checking: accounts.checking,
@@ -356,21 +357,36 @@ export function renderCheckIn(cards, accounts) {
         <button type="submit" class="link strong">Save</button>
       </header>
 
-      <p class="note">Type each balance from your banking app or statement. Payments you check off keep these current between check-ins.</p>
+      <p class="note">Type the ones that changed, from your banking app. The more you type, the better Payoff can tell what you spent from what you paid.</p>
 
       <div class="fields">
-        ${cards.length ? html`<h3>Credit cards</h3>` : ""}
-        ${fields.map((field, i) => html`${field.name === "checking" ? html`<h3>Bank accounts</h3>` : ""}${renderField(field, record, fields, i === fields.length - 1)}`)}
+        <h3>Bank accounts</h3>
+        ${fields.map((field, i) => html`${i === cardsStart ? html`<h3>Credit cards</h3>` : ""}${renderField(field, record, fields, i === fields.length - 1)}`)}
+        ${steps.length ? html`
+          <div class="field">
+            <span>Already gone through?</span>
+            <ul class="picks">${steps.map(stepToConfirm)}</ul>
+            <small>Payoff checks these off when your balances say so. Tap any it got wrong.</small>
+          </div>` : ""}
       </div>
     </form>
   `
+}
+
+function stepToConfirm({ key, type, name, amount, owed, due }) {
+  return html`
+    <li><label>
+      <input type="checkbox" name="done" value="${key}">
+      <span>${name}<small>${type === "paycheck" ? "Landed" : "Due"} ${shortDate(due)}</small></span>
+      <small>${dollars(owed || amount)}</small>
+    </label></li>`
 }
 
 export function readCheckIn(form) {
   const balances = {}
   const accounts = {}
 
-  for (const input of form.querySelectorAll("input[name]")) {
+  for (const input of form.querySelectorAll("input[type=text]")) {
     const raw = input.value.trim()
     const number = parseNumber(raw)
     const label = input.closest(".field").querySelector("span").textContent
@@ -385,7 +401,8 @@ export function readCheckIn(form) {
     }
   }
 
-  return { balances, accounts }
+  const done = [...form.querySelectorAll("[name=done]:checked")].map(({ value }) => value)
+  return { balances, accounts, done }
 }
 
 function renderField(field, record, fields, isLast, context = {}) {
