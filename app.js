@@ -11,7 +11,7 @@ import { renderBudget, renderSavingsWhatIf } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
 import { renderCloset, paidTo } from "./closet.js"
-import { FORMS, renderForm, readForm, renderPaymentForm, renderSaleForm, renderCheckIn, readCheckIn, renderOfferForm } from "./forms.js"
+import { FORMS, renderForm, readForm, photoInForm, renderPaymentForm, renderSaleForm, renderCheckIn, readCheckIn, renderOfferForm } from "./forms.js"
 import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
 import { html, parseNumber, typeDate, money } from "./helpers.js"
 import { renderRecap } from "./trophies.js"
@@ -20,6 +20,7 @@ import { buildBudgetReport } from "./budget_report.js"
 import { buildClosetList } from "./closet_list.js"
 import { monthKey } from "./wins.js"
 import { isoDate } from "./pay_schedule.js"
+import { Photos, PHOTO_BACKUP } from "./photos.js"
 
 const TABS = {
   plan: { title: "Payoff Plan", render: renderPlan },
@@ -32,6 +33,7 @@ const TABS = {
 }
 
 const ledger = new Ledger()
+const photos = new Photos()
 const main = document.querySelector("main")
 const title = document.querySelector("header h1")
 const dialog = document.querySelector("dialog")
@@ -49,6 +51,7 @@ function render() {
   const tab = currentTab()
   title.textContent = TABS[tab].title
   main.innerHTML = TABS[tab].render(ledger, view)
+  photos.show(main)
   document.querySelectorAll("nav [data-tab]").forEach(link => link.toggleAttribute("aria-current", link.dataset.tab === (TABS[tab].under ?? tab)))
 }
 
@@ -61,6 +64,7 @@ function showTab(tab) {
 
 function openForm(kind, id, defaults = {}) {
   dialog.innerHTML = renderForm(kind, id ? ledger.find(kind, id) : defaults, { accounts: ledger.accountOptions })
+  photos.show(dialog)
   dialog.showModal()
   if (!id) dialog.querySelector("input:not([type=hidden])").focus()
 }
@@ -95,7 +99,7 @@ const actions = {
     if (month === ledger.recapReady?.month) ledger.update({ recapSeen: month })
   },
 
-  // Closet for cash: what sold, and whether the money has gone to a card.
+  // Closet for cash: bundles, what sold, and whether the money has gone to a card.
   sell({ id }) {
     const item = ledger.find("closet", id)
     dialog.innerHTML = renderSaleForm(item, { paidTo: paidTo(ledger, item), today: today() })
@@ -115,8 +119,19 @@ const actions = {
     dialog.close()
   },
 
-  "export-closet"() {
-    share(new File([buildClosetList(ledger)], `payoff-closet-${today()}.pdf`, { type: "application/pdf" }))
+  bundle({ id }) {
+    const bundle = id && { ...ledger.find("closet", id), contents: ledger.contents({ id }).map(item => item.id) }
+    dialog.innerHTML = renderForm("bundle", bundle, { choices: ledger.bundleChoices(id) })
+    photos.show(dialog)
+    dialog.showModal()
+  },
+
+  "remove-photo": ({ id }, { form }) => takeOff(id, form),
+
+  async "export-closet"() {
+    const covers = [...ledger.inStock, ...ledger.sold].map(item => ledger.coverOf(item)).filter(Boolean)
+    const squares = await photos.squares(covers)
+    share(new File([buildClosetList(ledger, { squares })], `payoff-closet-${today()}.pdf`, { type: "application/pdf" }))
   },
 
   // Done adding. Anything still typed in gets added too.
@@ -198,13 +213,18 @@ const actions = {
     const record = ledger.find(kind, id)
     const count = kind === "assets" ? ledger.upkeepFor(id).length : 0
     const sent = kind === "closet" && paidTo(ledger, record)
-    if (!confirm(`Delete "${record.name}"${count ? ` and its ${count} maintenance ${count === 1 ? "entry" : "entries"}` : ""}?${sent ? ` The payment stays: ${sent}.` : ""}`)) return
+    const inside = kind === "closet" && !record.soldOn && ledger.contents(record).length
+    if (!confirm(inside ? `Take "${record.name}" apart? Its ${inside} items go back on the list, each on its own.` : `Delete "${record.name}"${count ? ` and its ${count} maintenance ${count === 1 ? "entry" : "entries"}` : ""}?${sent ? ` The payment stays: ${sent}.` : ""}`)) return
     ledger.destroy(kind, id)
     dialog.close()
   },
 
   reset() {
-    if (confirm("Erase all your cards, bills, and budget from this phone? This can't be undone.")) ledger.reset()
+    if (confirm("Erase all your cards, bills, budget, and closet from this phone? This can't be undone.")) ledger.reset()
+  },
+
+  async "export-photos"() {
+    share(new File([await photos.export(ledger.photoIds)], `payoff-photos-${today()}.json`, { type: "application/json" }))
   },
 
   export() {
@@ -248,29 +268,73 @@ dialog.addEventListener("submit", event => {
 
   const { record, error, ...checkIn } = kind === "checkin" ? readCheckIn(form) : readForm(form)
 
-  if (error) {
-    form.querySelector(".error")?.remove()
-    form.querySelector(".fields").insertAdjacentHTML("beforebegin", `<p class="error"></p>`)
-    form.querySelector(".error").textContent = error
-    return
-  }
+  if (error) return showError(form, error)
 
   if (kind === "payment") ledger.markDone({ ...record, refId: record.refId || null })
   else if (kind === "checkin") ledger.checkIn(checkIn)
   else if (kind === "sale") ledger.save("closet", record)
+  else if (kind === "bundle") ledger.saveBundle(record)
   else ledger.save(kind, record)
   if (FORMS[kind]?.another && !record.id) return nextOne(form, record)
   dialog.close()
 })
 
+function showError(form, message) {
+  form.querySelector(".error")?.remove()
+  form.querySelector(".fields").insertAdjacentHTML("beforebegin", html`<p class="error" role="alert">${message}</p>`)
+}
+
 // Clears the form for the next one and keeps the keyboard up.
 function nextOne(form, { name }) {
   form.reset()
-  form.querySelectorAll(".error, .added").forEach(message => message.remove())
+  form.querySelectorAll(".error, .added, .photo").forEach(leftover => leftover.remove())
+  form.elements.photos.value = ""
   form.querySelector(".fields").insertAdjacentHTML("beforebegin", html`<p class="added" role="status">✓ Added ${name}. What's next?</p>`)
   Object.assign(form.querySelector("header .link"), { textContent: "Done" }).dataset.action = "finish"
   form.elements.name.focus()
 }
+
+// A photo joins the form right away and gets saved in the background. If it can't
+// be, the item goes on without it.
+dialog.addEventListener("change", event => {
+  if (!event.target.matches("[data-add-photos]")) return
+  const { form, files } = event.target
+  const button = event.target.closest(".add-photo")
+
+  for (const file of files) {
+    const id = crypto.randomUUID()
+    form.elements.photos.value = `${form.elements.photos.value} ${id}`.trim()
+    keptPhotos.add(id)
+    button.insertAdjacentHTML("beforebegin", photoInForm(id))
+    photos.add(id, file).catch(error => {
+      takeOff(id, form)
+      ledger.forgetPhoto(id)
+      const message = `Photo not saved. ${error.message}`
+      if (form.isConnected && dialog.open) showError(form, message)
+      else celebrate(`📷 ${message}`)
+    })
+  }
+  photos.show(form)
+  event.target.value = ""
+})
+
+function takeOff(id, form) {
+  const input = form.elements.photos
+  input.value = input.value.split(" ").filter(photo => photo !== id).join(" ")
+  form.querySelector(`.photo:has([data-id="${id}"])`)?.remove()
+}
+
+// Once a form closes, photos no item uses go away: ones you took off, ones you
+// added and then cancelled, and ones whose item is gone.
+let keptPhotos = ledger.photoIds
+function sweepPhotos() {
+  if (dialog.open) return
+  const used = ledger.photoIds
+  for (const id of keptPhotos) if (!used.has(id)) photos.destroy(id).catch(() => {})
+  keptPhotos = used
+}
+dialog.addEventListener("close", sweepPhotos)
+ledger.addEventListener("change", sweepPhotos)
 
 main.addEventListener("change", event => {
   if (event.target.dataset.setting) saveSetting(event.target)
@@ -328,9 +392,9 @@ document.addEventListener("focusin", event => {
 
 // Return moves to the next field; on the last one it saves.
 dialog.addEventListener("keydown", event => {
-  if (event.key !== "Enter" || !event.target.matches("input")) return
+  if (event.key !== "Enter" || !event.target.matches("input[type=text]")) return
   event.preventDefault()
-  const inputs = [...dialog.querySelectorAll("input:not([type=hidden])")].filter(input => !input.closest("[hidden]"))
+  const inputs = [...dialog.querySelectorAll("input[type=text]")].filter(input => !input.closest("[hidden]"))
   const next = inputs[inputs.indexOf(event.target) + 1]
   next ? next.focus() : dialog.querySelector("form").requestSubmit()
 })
@@ -347,8 +411,13 @@ async function restore(input) {
   if (!file) return
 
   try {
-    if (confirm("Replace everything on this phone with the backup?")) {
-      ledger.import(await file.text())
+    const backup = await file.text()
+    if (backup.startsWith(PHOTO_BACKUP)) {
+      const count = await photos.import(JSON.parse(backup))
+      render()
+      celebrate(`📷 ${count} ${count === 1 ? "photo" : "photos"} restored`)
+    } else if (confirm("Replace everything on this phone with the backup?")) {
+      ledger.import(backup)
       showTab("plan")
     }
   } catch (error) {

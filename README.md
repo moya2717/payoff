@@ -49,6 +49,9 @@ Your data never leaves your phone.
   another, and mark each one sold. The money joins your plan for the focus card;
   tap ○ once you've paid it, and see how many days closer it got you. Print or
   share the list: what's in stock, with room to write in each sale, and what's sold.
+  Add photos to any item. They stay on your phone, shrunk, with a backup file of
+  their own (Settings). Sell a pile as one: say how many pieces it is, or bundle
+  items already on the list, and take the bundle apart if it doesn't sell.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
 - **Would a lower rate help?** (Cards tab): type in a balance transfer offer, or a
@@ -154,6 +157,7 @@ one-person framework"):
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
   - `closet_list.js`: the closet, ready to print.
+  - `photos.js`: closet photos, in a store of their own so they can never crowd out your money.
 - **Views are just functions** that turn the ledger into HTML (`plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `closet.js`, `more.js`, `trophies.js`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
@@ -173,7 +177,7 @@ app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
 calendar.js, upkeep.js, pdf_document.js,
-expense_report.js, closet_list.js
+expense_report.js, closet_list.js, photos.js
                         the business logic (models, all tested)
 plan.js, paychecks.js, cards.js, budget.js,
 maintenance.js, closet.js,

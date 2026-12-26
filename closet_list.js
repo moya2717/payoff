@@ -1,8 +1,9 @@
-// The closet on paper: what's in stock, with a box to tick and room to write
-// down each sale, then what's sold. It leaves out your cards and balances, so
+// The closet on paper: what's in stock, with a small photo, a box to tick, and room
+// to write down each sale, then what's sold. It leaves out your cards and balances, so
 // it's safe to leave lying around.
 
 import { PdfDocument } from "./pdf_document.js"
+import { SQUARE } from "./photos.js"
 import { parseDate } from "./pay_schedule.js"
 import { INK, MUTED, RULE, MARGIN, PAGE_BOTTOM, tiles, heading, footers, dollars } from "./report_parts.js"
 import { fullDate, isSet, sum } from "./helpers.js"
@@ -10,22 +11,26 @@ import { fullDate, isSet, sum } from "./helpers.js"
 const NAME = MARGIN + 20
 const NAME_WIDTH = 250
 const LINE = 13
+const PHOTO = 34
 
-export function buildClosetList(ledger, { now = new Date() } = {}) {
+// squares is a Map of photo id → JPEG bytes, from Photos.
+export function buildClosetList(ledger, { now = new Date(), squares = new Map() } = {}) {
   const { inStock, sold } = ledger
   const pdf = new PdfDocument({ title: "Closet for cash" })
   const right = pdf.width - MARGIN
+  const pieces = items => items.reduce((count, item) => count + ledger.pieces(item), 0)
+  const rows = items => items.map(item => ({ item, square: squares.get(ledger.coverOf(item)), pieces: ledger.pieces(item), contents: ledger.contents(item) }))
 
   pdf.text("Closet for cash", MARGIN, MARGIN + 20, { size: 22, bold: true, color: INK })
   pdf.text(`Made with Payoff on ${fullDate(now)}`, MARGIN, MARGIN + 38, { size: 9, color: MUTED })
   let y = tiles(pdf, MARGIN + 52, [
-    ["In stock", String(inStock.length)],
+    ["Pieces in stock", String(pieces(inStock))],
     ["Asking", dollars(sum(inStock, "asking"))],
-    ["Sold", String(sold.length)],
+    ["Pieces sold", String(pieces(sold))],
     ["Sold for", dollars(sum(sold, "soldFor"))]
   ]) + 20
 
-  y = table(pdf, y, "In stock", inStock, {
+  y = table(pdf, y, "In stock", rows(inStock), {
     columns: [["Asking", 380], ["Sold for", 470], ["Date sold", right]],
     empty: "Nothing in stock.",
     draw(item, y) {
@@ -36,7 +41,7 @@ export function buildClosetList(ledger, { now = new Date() } = {}) {
     }
   })
 
-  table(pdf, y + 16, "Sold", sold, {
+  table(pdf, y + 16, "Sold", rows(sold), {
     columns: [["Asking", 380], ["Sold for", 470], ["Date sold", right]],
     empty: "Nothing sold yet.",
     draw(item, y) {
@@ -50,12 +55,14 @@ export function buildClosetList(ledger, { now = new Date() } = {}) {
   return pdf.output()
 }
 
-// One row per item, with the column names again at the top of each new page.
-function table(pdf, y, title, items, { columns, empty, draw }) {
+// One row per item, with the column names again at the top of each new page. A
+// bundle says how many pieces it is, with what's inside listed under it.
+function table(pdf, y, title, rows, { columns, empty, draw }) {
   const right = pdf.width - MARGIN
+  const indent = rows.some(row => row.square) ? PHOTO + 10 : 0
   const top = (y, text) => {
     y = heading(pdf, text, y)
-    pdf.text("Item", NAME, y + 6, { size: 8, color: MUTED })
+    pdf.text("Item", NAME + indent, y + 6, { size: 8, color: MUTED })
     columns.forEach(([label, x]) => pdf.text(label, x, y + 6, { size: 8, color: MUTED, align: "right" }))
     pdf.line(MARGIN, y + 12, right, y + 12, { color: RULE })
     return y + 12
@@ -65,16 +72,20 @@ function table(pdf, y, title, items, { columns, empty, draw }) {
   if (y + 80 > PAGE_BOTTOM) y = newPage()
   y = top(y, title)
 
-  if (items.length === 0) {
+  if (rows.length === 0) {
     pdf.text(empty, NAME, y + 18, { size: 10, color: MUTED })
     return y + 26
   }
 
-  for (const item of items) {
-    const lines = pdf.wrap(item.name, NAME_WIDTH, 10)
-    const height = Math.max(1, lines.length) * LINE + 11
+  for (const { item, square, pieces, contents } of rows) {
+    const width = NAME_WIDTH - indent
+    const lines = pdf.wrap(pieces > 1 ? `${item.name} (${pieces} pieces)` : item.name, width, 10)
+    const inside = pdf.wrap(contents.map(({ name }) => name).join(", "), width, 8)
+    const height = Math.max(Math.max(1, lines.length) * LINE + inside.length * 10 + 11, square ? PHOTO + 8 : 0)
     if (y + height > PAGE_BOTTOM) y = top(newPage(), `${title} (continued)`)
-    lines.forEach((line, i) => pdf.text(line, NAME, y + 16 + i * LINE, { size: 10, color: INK }))
+    if (square) pdf.jpeg(square, NAME, y + 4, PHOTO, PHOTO, { pixels: SQUARE })
+    lines.forEach((line, i) => pdf.text(line, NAME + indent, y + 16 + i * LINE, { size: 10, color: INK }))
+    inside.forEach((line, i) => pdf.text(line, NAME + indent, y + 14 + lines.length * LINE + i * 10, { size: 8, color: MUTED }))
     draw(item, y + 16)
     y += height
     pdf.line(MARGIN, y, right, y, { color: RULE })

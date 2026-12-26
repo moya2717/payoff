@@ -434,8 +434,40 @@ export class Ledger extends EventTarget {
 
   // Closet for cash: clothes to sell, and what they sold for.
 
-  get inStock() { return this.data.closet.filter(item => !item.soldOn).sort((a, b) => a.name.localeCompare(b.name)) }
+  // An item inside a bundle sells with it, so only the bundle is listed.
+  get inStock() { return this.data.closet.filter(item => !item.soldOn && !item.bundleId).sort((a, b) => a.name.localeCompare(b.name)) }
   get sold() { return this.data.closet.filter(item => item.soldOn).sort((a, b) => b.soldOn.localeCompare(a.soldOn)) }
+
+  // A bundle is one item with one price. It either holds items from the list, or
+  // just says how many pieces it is: "10 t-shirts".
+  contents({ id }) { return this.data.closet.filter(item => id && item.bundleId === id).sort((a, b) => a.name.localeCompare(b.name)) }
+
+  pieces(item) {
+    const contents = this.contents(item)
+    return contents.length ? contents.reduce((count, inside) => count + this.pieces(inside), 0) : Number(item.pieces) || 1
+  }
+
+  // What can go in a bundle: anything in stock that isn't one already.
+  bundleChoices(id) { return [...this.contents({ id }), ...this.inStock.filter(item => !this.contents(item).length)] }
+
+  saveBundle({ contents, ...attributes }) {
+    const bundle = this.save("closet", attributes)
+    for (const item of this.data.closet) {
+      if (contents.includes(item.id)) item.bundleId = bundle.id
+      else if (item.bundleId === bundle.id) delete item.bundleId
+    }
+    this.#commit()
+  }
+
+  get photoIds() { return new Set(this.data.closet.flatMap(item => item.photos ?? [])) }
+
+  forgetPhoto(id) {
+    const item = this.data.closet.find(item => item.photos?.includes(id))
+    if (item) this.save("closet", { id: item.id, photos: item.photos.filter(photo => photo !== id) })
+  }
+
+  // A bundle without a photo borrows one from what's inside.
+  coverOf(item) { return item.photos?.[0] ?? this.contents(item).find(inside => inside.photos?.length)?.photos[0] }
 
   // The card a sale's money goes to next.
   get saleCard() {
@@ -688,6 +720,7 @@ export class Ledger extends EventTarget {
     if (kind === "upkeep") this.#spend(record)
     if (kind === "cards") this.data.lastCheckIn = isoDate(new Date())
     this.#commit()
+    return record
   }
 
   // When you type in a different last payment: the minimum it had to meet. If its
@@ -706,9 +739,17 @@ export class Ledger extends EventTarget {
     if (kind === "cards") this.#shiftStart(-(Number(this.find(kind, id)?.balance) || 0))
     const gone = kind === "upkeep" ? [this.find(kind, id)] : kind === "assets" ? this.upkeepFor(id) : []
     gone.filter(Boolean).forEach(entry => this.#unspend(entry))
+    if (kind === "closet") this.#unbundle(this.find(kind, id))
     this.data[kind] = this.data[kind].filter(record => record.id !== id)
     if (kind === "assets") this.data.upkeep = this.data.upkeep.filter(entry => entry.assetId !== id)
     this.#commit()
+  }
+
+  // Taking a bundle apart puts its items back on the list. Deleting one you've
+  // sold deletes what was in it.
+  #unbundle(bundle) {
+    if (bundle.soldOn) this.data.closet = this.data.closet.filter(item => item.bundleId !== bundle.id)
+    else this.contents(bundle).forEach(item => delete item.bundleId)
   }
 
   update(settings) {

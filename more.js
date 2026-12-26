@@ -2,14 +2,16 @@
 
 import { html } from "./helpers.js"
 
-export function renderMore() {
+export function renderMore(ledger) {
   return html`
     <section>
       <h3>Your data</h3>
       <div class="card-panel">
         <p>Everything stays on this iPhone. Nothing is sent anywhere. Back up now and then so you don't lose it if you clear Safari's data or get a new phone.</p>
         <button class="secondary wide" data-action="export">Back up to Files</button>
+        ${ledger.photoIds.size ? html`<button class="secondary wide" data-action="export-photos">Back up closet photos</button>` : ""}
         <label class="button secondary wide">Restore from backup<input type="file" accept="application/json,.json" data-action="import" hidden></label>
+        ${ledger.photoIds.size ? html`<small class="note">Photos have a backup file of their own. On a new phone, restore your data first, then the photos.</small>` : ""}
       </div>
     </section>
 

@@ -1,4 +1,4 @@
-// One <dialog>, nine kinds of records, plus checking off a payment, marking something
+// One <dialog>, ten kinds of records, plus checking off a payment, marking something
 // sold, the monthly check-in, and trying out a lower rate. Each kind is described by its fields;
 // the form is built from that description, so adding a field is one line.
 //
@@ -9,22 +9,22 @@
 import { FREQUENCIES } from "./pay_schedule.js"
 import { CATEGORIES, ENTRY_TYPES, REPEATS } from "./upkeep.js"
 import { waitingForOffer } from "./lower_rate.js"
-import { html, parseNumber, parseTypedDate, parseTypedMonth, showDate, showMonth } from "./helpers.js"
+import { html, isSet, money as dollars, parseNumber, parseTypedDate, parseTypedMonth, showDate, showMonth } from "./helpers.js"
 
 const money = { type: "money", inputmode: "decimal", placeholder: "0.00" }
 const rate = { type: "rate", inputmode: "decimal", placeholder: "0.00" }
 const day = { type: "day", inputmode: "numeric", placeholder: "1–31" }
-const months = { type: "months", inputmode: "numeric", placeholder: "18" }
+const count = { type: "count", inputmode: "numeric" }
+const months = { ...count, placeholder: "18" }
 
 const DATES = {
   date: { placeholder: "MM/DD/YYYY", show: showDate, parse: parseTypedDate, example: "09/01/2027" },
   month: { placeholder: "MM/YYYY", show: showMonth, parse: parseTypedMonth, example: "03/2027" }
 }
 
-const closetItem = [
-  { name: "name", label: "Item", type: "text", placeholder: "Denim jacket, size M…", required: true },
-  { name: "asking", label: "Asking price", ...money, hint: "Optional. You can fill it in later." }
-]
+const itemName = { name: "name", label: "Item", type: "text", placeholder: "Denim jacket, size M…", required: true }
+const asking = { name: "asking", label: "Asking price", ...money, hint: "Optional. You can fill it in later." }
+const photos = { name: "photos", label: "Photos", type: "photos" }
 
 export const FORMS = {
   incomes: {
@@ -105,7 +105,29 @@ export const FORMS = {
   },
 
   // You add a pile of clothes at once, so this form stays open for the next one.
-  closet: { noun: "item", another: true, fields: closetItem },
+  closet: {
+    noun: "item",
+    another: true,
+    fields: [
+      itemName,
+      asking,
+      { name: "pieces", label: "How many pieces", ...count, placeholder: "1", hint: "10 for a bundle of 10 t-shirts. The price is for all of them." },
+      photos
+    ]
+  },
+
+  // Items from the list, sold together for one price.
+  bundle: {
+    noun: "bundle",
+    records: "closet",
+    remove: "Take apart",
+    fields: [
+      { ...itemName, label: "Name", placeholder: "Summer bundle…" },
+      { ...asking, label: "Price for all of it" },
+      { name: "contents", label: "What's in it", type: "contents", atLeast: 2 },
+      photos
+    ]
+  },
 
   sale: {
     noun: "sale",
@@ -113,7 +135,8 @@ export const FORMS = {
       { name: "soldFor", label: "Sold for", ...money, required: true, hint: "What you ended up with, after any fees or shipping." },
       { name: "soldOn", label: "Date", type: "date", required: true },
       { name: "kept", label: "Where the money goes", type: "choice", options: { "": "A credit card", yes: "I kept it" } },
-      ...closetItem
+      itemName,
+      asking
     ]
   },
 
@@ -169,7 +192,7 @@ export const FORMS = {
 
 // context carries choices that depend on your data, like which cards you have.
 export function renderForm(kind, record = {}, context = {}) {
-  const { noun, fields, another } = FORMS[kind]
+  const { noun, fields, another, records = kind, remove = `Delete ${noun}` } = FORMS[kind]
   const editing = Boolean(record.id)
 
   return html`
@@ -186,7 +209,7 @@ export function renderForm(kind, record = {}, context = {}) {
         ${fields.map((field, i) => renderField(field, record, fields, i === fields.length - 1, context))}
       </div>
 
-      ${editing ? html`<button type="button" class="danger wide" data-action="destroy" data-kind="${kind}" data-id="${record.id}">Delete ${noun}</button>` : ""}
+      ${editing ? html`<button type="button" class="danger wide" data-action="destroy" data-kind="${records}" data-id="${record.id}">${remove}</button>` : ""}
     </form>
   `
 }
@@ -337,6 +360,35 @@ function renderField(field, record, fields, isLast, context = {}) {
 
   if (field.type === "hidden") return html`<input type="hidden" name="${field.name}" value="${value ?? ""}">`
 
+  if (field.type === "photos") {
+    return html`
+      <div class="field">
+        <span>${field.label}</span>
+        <input type="hidden" name="${field.name}" value="${(value ?? []).join(" ")}">
+        <div class="photos">
+          ${(value ?? []).map(photoInForm)}
+          <label class="add-photo" aria-label="Add photos">📷<input type="file" accept="image/*" multiple data-add-photos hidden></label>
+        </div>
+      </div>
+    `
+  }
+
+  if (field.type === "contents") {
+    return html`
+      <div class="field">
+        <span>${field.label}</span>
+        <ul class="picks">
+          ${context.choices.map(item => html`
+            <li><label>
+              <input type="checkbox" name="${field.name}" value="${item.id}" ${(value ?? []).includes(item.id) ? html`checked` : ""}>
+              <span>${item.name}</span>
+              <small>${isSet(item.asking) ? dollars(item.asking) : ""}</small>
+            </label></li>`)}
+        </ul>
+      </div>
+    `
+  }
+
   if (field.type === "choice") {
     const current = value || field.default || ""
     const options = typeof field.options === "function" ? field.options(context) : field.options
@@ -377,6 +429,10 @@ function renderField(field, record, fields, isLast, context = {}) {
   `
 }
 
+export function photoInForm(id) {
+  return html`<div class="photo"><img data-photo="${id}" data-size="full" alt=""><button type="button" data-action="remove-photo" data-id="${id}" aria-label="Remove photo">×</button></div>`
+}
+
 // Turns the submitted form back into a record, or returns an error message.
 export function readForm(form) {
   const { fields } = FORMS[form.dataset.kind]
@@ -396,6 +452,11 @@ export function readForm(form) {
 
     if (["text", "choice", "hidden"].includes(field.type)) {
       record[field.name] = raw
+    } else if (field.type === "photos") {
+      record[field.name] = raw.split(" ").filter(Boolean)
+    } else if (field.type === "contents") {
+      record[field.name] = data.getAll(field.name)
+      if (record[field.name].length < field.atLeast) return { error: `Pick at least ${field.atLeast} items.` }
     } else if (DATES[field.type]) {
       const { parse, example } = DATES[field.type]
       if (raw && !parse(raw)) return { error: `${field.label} should look like ${example}.` }
@@ -407,7 +468,7 @@ export function readForm(form) {
       if (field.type === "day" && number !== null && (number < 1 || number > 31 || !Number.isInteger(number))) {
         return { error: `${field.label} should be a whole number from 1 to 31.` }
       }
-      if (field.type === "months" && number !== null && (number < 1 || !Number.isInteger(number))) {
+      if (field.type === "count" && number !== null && (number < 1 || !Number.isInteger(number))) {
         return { error: `${field.label} should be a whole number, like 18.` }
       }
       if (field.type === "rate" && number !== null && number > 100) return { error: `${field.label} looks too high. Enter it as a percent, like 24.99.` }

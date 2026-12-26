@@ -1,4 +1,4 @@
-// A tiny PDF writer: text in Helvetica, filled rectangles, and lines. Enough
+// A tiny PDF writer: text in Helvetica, filled rectangles, lines, and square photos. Enough
 // for a clean report, with nothing to download. Coordinates are in points
 // (1/72 inch) measured from the top-left, like the screen.
 //
@@ -18,6 +18,7 @@ export class PdfDocument {
     this.height = height
     this.title = title
     this.pages = []
+    this.images = []
     this.addPage()
   }
 
@@ -72,6 +73,13 @@ export class PdfDocument {
     return this
   }
 
+  // A square JPEG, given as bytes. pixels is how many it is on each side.
+  jpeg(bytes, x, y, width, height, { pixels }) {
+    this.images.push({ hex: Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join(""), pixels })
+    this.ops.push(`q ${n(width)} 0 0 ${n(height)} ${n(x)} ${n(this.height - y - height)} cm /P${this.images.length} Do Q`)
+    return this
+  }
+
   // The finished file, as a string of plain ASCII (so its length is its size in bytes).
   output() {
     const objects = []
@@ -83,10 +91,15 @@ export class PdfDocument {
     add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
     add(`<< /Title (${escape(encode(this.title))}) /Producer (Payoff) >>`)
 
+    const photos = this.images.map(({ hex, pixels }, i) => {
+      add(`<< /Type /XObject /Subtype /Image /Width ${pixels} /Height ${pixels} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${hex.length + 1} >>\nstream\n${hex}>\nendstream`)
+      return `/P${i + 1} ${objects.length} 0 R`
+    })
+
     const kids = this.pages.map(ops => {
       const stream = ops.join("\n")
       add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`)
-      add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.width} ${this.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${objects.length} 0 R >>`)
+      add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.width} ${this.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${photos.join(" ")} >> >> /Contents ${objects.length} 0 R >>`)
       return `${objects.length} 0 R`
     })
     objects[1] = `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${kids.length} >>`

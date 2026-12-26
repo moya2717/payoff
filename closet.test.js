@@ -194,3 +194,81 @@ test("the printed list has every item, over as many pages as it takes, and nothi
 test("an item called <b> is just text", () => {
   assert.doesNotMatch(String(renderCloset(closetWith([{ ...jacket, name: "<b>" }]))), /<b>/)
 })
+
+const shirts = ["Blue tee", "Red tee", "Green tee"].map((name, i) => ({ id: `tee${i}`, name, asking: 8, photos: i ? [`photo${i}`] : [] }))
+const bundled = (items = shirts, data) => {
+  const ledger = closetWith(structuredClone(items), data)
+  ledger.saveBundle({ name: "Tee bundle", asking: 20, contents: ["tee0", "tee1"] })
+  return { ledger, bundle: ledger.all("closet").find(item => item.name === "Tee bundle") }
+}
+const names = items => items.map(item => item.name)
+
+test("a bundle is one item with one price, and what's in it leaves the list", () => {
+  const { ledger, bundle } = bundled()
+
+  assert.deepEqual(names(ledger.inStock), ["Green tee", "Tee bundle"])
+  assert.deepEqual(names(ledger.contents(bundle)), ["Blue tee", "Red tee"])
+  assert.equal(ledger.pieces(bundle), 2)
+  assert.equal(ledger.coverOf(bundle), "photo1") // borrowed from the red tee
+  assert.match(String(renderCloset(ledger)), /2 pieces: Blue tee, Red tee/)
+  assert.deepEqual(names(ledger.bundleChoices()), ["Green tee"]) // a bundle can't go in a bundle
+  assert.deepEqual(names(ledger.bundleChoices(bundle.id)), ["Blue tee", "Red tee", "Green tee"])
+})
+
+test("a bundle's sale counts once, sent and undone like any other", on("2027-01-12", () => {
+  const { ledger, bundle } = bundled()
+  const before = outlook(ledger)
+  ledger.save("closet", { id: bundle.id, soldFor: 18, soldOn: "2027-01-12" })
+
+  assert.equal(ledger.extraMoney()[0].amount, 18)
+  assert.deepEqual(names(ledger.sold), ["Tee bundle"])
+  assert.deepEqual(names(ledger.inStock), ["Green tee"])
+
+  ledger.sendSale(bundle.id)
+  assert.deepEqual(balances(ledger), [2982, 500])
+  ledger.restock(bundle.id)
+  assert.deepEqual(outlook(ledger), before)
+  assert.deepEqual(names(ledger.inStock), ["Green tee", "Tee bundle"])
+}))
+
+test("items move in and out of a bundle, and taking it apart puts them back", () => {
+  const { ledger, bundle } = bundled()
+  ledger.saveBundle({ id: bundle.id, name: "Tee bundle", contents: ["tee1", "tee2"] })
+  assert.deepEqual(names(ledger.inStock), ["Blue tee", "Tee bundle"])
+
+  ledger.destroy("closet", bundle.id)
+  assert.deepEqual(names(ledger.inStock), ["Blue tee", "Green tee", "Red tee"])
+})
+
+test("deleting a bundle you sold deletes what was in it", () => {
+  const { ledger, bundle } = bundled()
+  ledger.save("closet", { id: bundle.id, soldFor: 18, soldOn: "2027-01-12" })
+  ledger.destroy("closet", bundle.id)
+  assert.deepEqual(names(ledger.all("closet")), ["Green tee"])
+})
+
+test("10 t-shirts can be one line, and count as 10 pieces", () => {
+  const ledger = closetWith([{ id: "tees", name: "T-shirts", asking: 40, pieces: 10 }, jacket])
+  assert.equal(ledger.inStock.reduce((count, item) => count + ledger.pieces(item), 0), 11)
+  assert.match(String(renderCloset(ledger)), /10 pieces/)
+  assert.match(buildClosetList(ledger), /\(T-shirts \\\(10 pieces\\\)\)/)
+})
+
+test("the ledger knows which photos are in use, and forgets one that couldn't be saved", () => {
+  const { ledger } = bundled()
+  assert.deepEqual([...ledger.photoIds], ["photo1", "photo2"])
+  ledger.forgetPhoto("photo1")
+  assert.deepEqual([...ledger.photoIds], ["photo2"])
+})
+
+test("the printed list shows photos, and lists what's in a bundle", () => {
+  const { ledger } = bundled()
+  const jpeg = Uint8Array.from([0xff, 0xd8, 0x00, 0xff, 0xd9])
+  const list = buildClosetList(ledger, { squares: new Map([["photo1", jpeg]]) })
+
+  assert.match(list, /Tee bundle \\\(2 pieces\\\)/)
+  assert.match(list, /\(Blue tee, Red tee\)/)
+  assert.match(list, /\/DCTDecode\] \/Length 11 >>\nstream\nffd800ffd9>\nendstream/)
+  assert.match(list, /\/XObject << \/P1 6 0 R >>/)
+  assert.match(list, /\/P1 Do/)
+})

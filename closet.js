@@ -15,30 +15,31 @@ export function renderCloset(ledger) {
       <p class="eyebrow">Sold so far</p>
       <h2>${money(sum(sold, "soldFor"))}</h2>
       <dl class="stats muted-stats">
-        <div><dt>Pieces sold</dt><dd>${sold.length}</dd></div>
-        <div><dt>In stock</dt><dd>${inStock.length}</dd></div>
+        <div><dt>Pieces sold</dt><dd>${pieces(ledger, sold)}</dd></div>
+        <div><dt>In stock</dt><dd>${pieces(ledger, inStock)}</dd></div>
         <div><dt>Asking</dt><dd>${money(sum(inStock, "asking"), { whole: true })}</dd></div>
       </dl>
     </section>
 
     <section>
       <button class="primary wide first" data-action="new" data-kind="closet">Add items</button>
+      ${ledger.bundleChoices().length > 1 ? html`<button class="secondary wide" data-action="bundle">🧺 Bundle items together</button>` : ""}
       <button class="secondary wide" data-action="export-closet">🖨️ Print or share the list</button>
     </section>
 
     ${toSend(ledger, sold)}
 
     <section>
-      <h3>In stock <span class="total">${inStock.length}</span></h3>
+      <h3>In stock <span class="total">${pieces(ledger, inStock)}</span></h3>
       <ul class="list">
-        ${inStock.length ? inStock.map(stockRow) : html`<li class="row muted">Everything's sold. Nice work.</li>`}
+        ${inStock.length ? inStock.map(item => stockRow(ledger, item)) : html`<li class="row muted">Everything's sold. Nice work.</li>`}
       </ul>
       ${ifItAllSells(ledger, inStock)}
     </section>
 
     ${sold.length ? html`
       <section>
-        <h3>Sold <span class="total">${sold.length}</span></h3>
+        <h3>Sold <span class="total">${pieces(ledger, sold)}</span></h3>
         <ul class="list">${sold.map(item => soldRow(ledger, item))}</ul>
       </section>` : ""}
   `
@@ -55,7 +56,7 @@ export function closetRow(ledger) {
         <li class="row" data-action="tab" data-tab="closet">
           <div>
             <strong>👕 Closet for cash</strong>
-            <small>${empty ? "Sell clothes, pay down cards" : `${inStock.length} in stock · ${sold.length} sold`}</small>
+            <small>${empty ? "Sell clothes, pay down cards" : `${pieces(ledger, inStock)} in stock · ${pieces(ledger, sold)} sold`}</small>
           </div>
           <div class="right">${empty ? html`<small>Start ›</small>` : html`<strong class="amount">${money(sum(sold, "soldFor"))}</strong><small>sold ›</small>`}</div>
         </li>
@@ -99,10 +100,32 @@ function worth(lead, impact) {
   return `${lead} about ${days} ${days === 1 ? "day" : "days"} closer to debt-free${impact.interest >= 1 ? `, with ${money(impact.interest, { whole: true })} less interest` : ""}.`
 }
 
-function stockRow(item) {
+function pieces(ledger, items) { return items.reduce((count, item) => count + ledger.pieces(item), 0) }
+
+// "10 pieces", or what's in it when the bundle holds items from the list.
+function insideOf(ledger, item) {
+  const contents = ledger.contents(item)
+  const count = ledger.pieces(item)
+  if (contents.length) return `${count} pieces: ${contents.map(inside => inside.name).join(", ")}`
+  return count > 1 ? `${count} pieces` : ""
+}
+
+function photo(ledger, item) {
+  const cover = ledger.coverOf(item)
+  return cover ? html`<img class="cover" data-photo="${cover}" alt="">` : ""
+}
+
+function stockRow(ledger, item) {
+  const inside = insideOf(ledger, item)
+
   return html`
-    <li class="row" data-action="edit" data-kind="closet" data-id="${item.id}">
-      <div class="grow"><strong>${item.name}</strong><small>${isSet(item.asking) ? `Asking ${money(item.asking)}` : "No price yet"}</small></div>
+    <li class="row" ${ledger.contents(item).length ? html`data-action="bundle"` : html`data-action="edit" data-kind="closet"`} data-id="${item.id}">
+      ${photo(ledger, item)}
+      <div class="grow">
+        <strong>${item.name}</strong>
+        <small>${isSet(item.asking) ? `Asking ${money(item.asking)}` : "No price yet"}</small>
+        ${inside ? html`<small>${inside}</small>` : ""}
+      </div>
       <button class="sell" data-action="sell" data-id="${item.id}" aria-label="Mark sold: ${item.name}">Mark sold</button>
     </li>
   `
@@ -114,6 +137,7 @@ function soldRow(ledger, item) {
   const days = Math.round(payments.reduce((total, payment) => total + (payment.impact?.days ?? 0), 0))
   const details = [
     `Sold ${shortDate(parseDate(item.soldOn))}`,
+    ledger.pieces(item) > 1 ? `${ledger.pieces(item)} pieces` : "",
     paidTo(ledger, item),
     waiting > 0 && payments.length ? `${money(waiting)} still to send` : "",
     days >= 1 ? `${days} ${days === 1 ? "day" : "days"} closer` : "",
@@ -125,6 +149,7 @@ function soldRow(ledger, item) {
       ${waiting > 0 || payments.length
         ? html`<button class="tick" data-action="toggle-sent" data-id="${item.id}" aria-pressed="${waiting <= 0}" aria-label="${waiting > 0 ? "Mark sent to a card" : "Undo sent to a card"}: ${item.name}"></button>`
         : html`<span class="tick-space"></span>`}
+      ${photo(ledger, item)}
       <div class="grow"><strong>${item.name}</strong><small>${details}</small></div>
       <span class="amount">${money(item.soldFor)}</span>
     </li>
