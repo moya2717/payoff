@@ -824,3 +824,18 @@ test("payments checked off in an earlier version can still be undone", on("2027-
   assert.equal(visa.lastPaymentOn, "2026-12-18")
   assert.equal(ledger.statusFor(visa).state, "due")
 }))
+
+test("what it remembers goes when your data changes, and when the day does", on("2027-01-04", () => {
+  const ledger = household({ incomes: [monthly(1000)], cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90, dueDay: 5, lastPaymentOn: "2026-12-04", lastPaymentAmount: 90 }] })
+  const kinds = () => ledger.checklist(ledger.currentCheck()).map(({ type }) => type)
+  const plan = ledger.plan()
+  assert.ok(!kinds().includes("pastdue"))
+  assert.equal(ledger.plan(), plan)
+
+  mock.timers.setTime(+new Date("2027-01-07T12:00:00"))
+  assert.ok(kinds().includes("pastdue"))
+  assert.equal(ledger.plan().paidNow, 0)
+
+  ledger.save("cards", { id: card(ledger, "Visa").id, balance: 2000 })
+  assert.equal(ledger.plan().cards[0].balance, 2030) // the late fee, too
+}))

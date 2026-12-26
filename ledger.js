@@ -8,7 +8,7 @@
 // Records are plain objects so they serialize cleanly for backups.
 
 import { PayoffPlan, minimumCentsFor } from "./payoff_plan.js"
-import { PaySchedule, Payroll, parseDate, firstOfMonth, addMonths, dayInMonth, isoDate, startOfDay, daysBetween } from "./pay_schedule.js"
+import { PaySchedule, Payroll, parseDate, firstOfMonth, addMonths, dayInMonth, isoDate, startOfDay, daysBetween, monthsBetween } from "./pay_schedule.js"
 import { PaycheckPlan, catchesUp } from "./paycheck_plan.js"
 import { RaceFund } from "./race_fund.js"
 import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
@@ -100,7 +100,11 @@ export class Ledger extends EventTarget {
   // charges: false answers "what if I stopped using the cards?"
   // races: false answers "what if I weren't saving for any races?"
   // adjust adds to card balances: "what if this payment hadn't happened?"
-  plan(strategy = this.strategy, { extraMonthly = 0, extraNow = 0, charges = true, races = true, from = new Date(), adjust = {} } = {}) {
+  plan(strategy = this.strategy, { from = new Date(), ...whatIf } = {}) {
+    return this.#remember(JSON.stringify(["plan", strategy, isoDate(from), whatIf]), () => this.#planFrom(from, strategy, whatIf))
+  }
+
+  #planFrom(from, strategy, { extraMonthly = 0, extraNow = 0, charges = true, races = true, adjust = {} }) {
     const extras = this.extraMoney(from).filter(item => !this.followsPaychecks || !item.paycheck)
     if (extraNow > 0) extras.push({ on: firstOfMonth(from), amount: extraNow })
     if (this.payroll.isDated) extras.push({ on: firstOfMonth(from), amount: this.#catchUpFromLastMonth(from) })
@@ -164,9 +168,14 @@ export class Ledger extends EventTarget {
     return round(cardMoney - heldForNextMonth + this.#paychecksIn(addMonths(month, -1)).heldForNextMonth)
   }
 
-  // Paycheck math repeats a lot while planning, so remember it until data changes.
+  // One screen asks for the same plan and paychecks many times over, so they're
+  // remembered until your data changes, or the day does.
   #remembered = new Map()
+  #rememberedOn = null
   #remember(key, work) {
+    const today = isoDate(new Date())
+    if (today !== this.#rememberedOn) this.#remembered.clear()
+    this.#rememberedOn = today
     if (!this.#remembered.has(key)) this.#remembered.set(key, work())
     return this.#remembered.get(key)
   }
@@ -192,9 +201,8 @@ export class Ledger extends EventTarget {
   }
 
   paychecks(month = new Date()) {
-    return new PaycheckPlan({
+    const everyMonth = this.#remember("every month", () => ({
       payroll: this.payroll,
-      month,
       bills: this.data.bills,
       cards: this.data.cards,
       spendingTotal: this.spendingTotal,
@@ -203,28 +211,32 @@ export class Ledger extends EventTarget {
       paidCardIds: this.data.payments.filter(p => CARD_PAYMENTS.includes(p.type)).map(p => p.refId),
       paid: new Map(this.data.payments.filter(p => ["bill", "card", "pastdue"].includes(p.type)).map(p => [p.key, p.amount])),
       catchUps: this.#catchUps()
-    })
+    }))
+    return new PaycheckPlan({ ...everyMonth, month })
   }
 
   // A month's checks, each with the cards its leftover goes to (extras). They
   // follow the plan's order, so a card that's almost gone gets just what it owes
   // and the next one gets the rest. Whatever the plan doesn't need is spare.
   checksIn(month = new Date(), now = new Date()) {
-    const { checks } = this.paychecks(month)
-    const from = firstOfMonth(month) < firstOfMonth(now) ? firstOfMonth(month) : now
-    const index = (month.getFullYear() - from.getFullYear()) * 12 + month.getMonth() - from.getMonth()
-    const queue = (this.plan(this.strategy, { from }).months[index]?.extras ?? []).map(extra => ({ ...extra }))
+    return this.#remember(`checks:${monthKey(month)}:${isoDate(now)}`, () => this.#checksWithExtras(month, now))
+  }
 
-    for (const check of checks) {
-      check.spare = round(Math.max(0, check.send - this.#extrasPaid(check).reduce((sum, payment) => sum + payment.amount, 0)))
-      check.extras = queue.flatMap(waiting => {
-        const amount = round(Math.min(check.spare, waiting.amount))
+  #checksWithExtras(month, now) {
+    const from = firstOfMonth(month) < firstOfMonth(now) ? firstOfMonth(month) : now
+    const planned = this.plan(this.strategy, { from }).months[monthsBetween(from, month)]?.extras ?? []
+    const queue = planned.map(extra => ({ ...extra }))
+
+    return this.#paychecksIn(month).checks.map(check => {
+      let spare = round(Math.max(0, check.send - total(this.#extrasPaid(check))))
+      const extras = queue.flatMap(waiting => {
+        const amount = round(Math.min(spare, waiting.amount))
         waiting.amount = round(waiting.amount - amount)
-        check.spare = round(check.spare - amount)
+        spare = round(spare - amount)
         return amount > 0 ? [{ card: waiting.card, amount }] : []
       })
-    }
-    return checks
+      return { ...check, spare, extras }
+    })
   }
 
   #extrasPaid(check) { return this.data.payments.filter(p => p.type === "extra" && p.check === isoDate(check.payday)) }
@@ -356,6 +368,7 @@ export class Ledger extends EventTarget {
     const entry = { key, type, refId, name, amount, on, check, changes }
     if (type === "card") entry.short = round(Math.max(0, minimum - amount))
     this.data.payments.push(entry)
+    this.#remembered.clear()
     if (card && changes.card < 0) entry.impact = this.impactOf(card, -changes.card)
     this.#commit()
 
@@ -365,7 +378,6 @@ export class Ledger extends EventTarget {
   // How much sooner you're debt-free, and how much interest you skip, because
   // this money went to a card. Compares the plan to one where it hadn't.
   impactOf(card, reduction) {
-    this.#remembered.clear()
     return difference(this.plan(this.strategy, { adjust: { [card.id]: reduction } }), this.plan())
   }
 
