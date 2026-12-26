@@ -58,10 +58,13 @@ export class OddsEngine {
     return high * STEP
   }
 
-  // Every future, with this plan in charge: how many are debt-free in time?
+  // Every future, with this plan in charge: how many are debt-free in time? They all
+  // have the same money each month, so it's worked out once.
   #play(plan) {
+    const money = Array.from({ length: LONGEST }, (_, index) => plan.paymentFor(index))
+    const shared = { ...plan.options, monthlyPayment: index => money[index], mostPayable: mostPayable(plan) }
     const months = this.surprises.map(surprises => {
-      const future = new PayoffPlan({ ...plan.options, surprises })
+      const future = new PayoffPlan({ ...shared, surprises })
       return future.paysOff ? future.monthsToFreedom : Infinity
     }).sort((a, b) => a - b)
 
@@ -124,6 +127,18 @@ function changesFor(plan) {
 }
 
 function payingExtra(plan, extra) { return plan.with({ monthlyPayment: index => plan.regularMoneyIn(index) + extra }) }
+
+// The most debt each month could still get paid off by the end, even if nothing else goes
+// wrong: that month's money, plus what the later months can handle at the lowest rate on
+// any card. A little extra covers rounding.
+function mostPayable(plan) {
+  const lowestRate = Math.min(...plan.cards.map(({ apr, promoApr, promoEndsOn }) => Math.min(Number(apr) || 0, promoEndsOn ? Number(promoApr) || 0 : Infinity)))
+  const most = []
+  for (let index = LONGEST - 1; index >= 0; index--) {
+    most[index] = plan.moneyIn(index) + (most[index + 1] ?? 100) / (1 + lowestRate / 100 / 12)
+  }
+  return most
+}
 
 // What lands on a card each month, in each future, once savings run out.
 function playFutures({ surpriseEvery, surpriseCost, shortEvery, shortBy }, { saved, savedMonthly }) {

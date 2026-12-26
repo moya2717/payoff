@@ -106,6 +106,18 @@ test("the extra it asks for is the least that makes the date a coin flip", () =>
   assert.ok(chanceWith(extra - 25) < 0.5)
 })
 
+// Futures that can't be won stop early. Playing them to the end has to say the same.
+test("giving up early on a lost cause never changes an answer", () => {
+  const promo = { id: "p", name: "Promo", balance: 1500, apr: 21, minimumPayment: 40, promoApr: 0, promoEndsOn: monthsAgo(-9) }
+  for (const settings of [{ debtPayment: 260 }, { debtPayment: 220, setbacks: { surpriseEvery: 2 } }, { debtPayment: 300, cards: [promo, { id: "v", name: "Visa", balance: 6000, apr: 24, minimumPayment: 150 }] }]) {
+    const engine = new OddsEngine(ledgerWith(settings))
+    const toTheEnd = engine.surprises.map(surprises => new PayoffPlan({ ...engine.plan.options, surprises })).map(plan => plan.paysOff ? plan.monthsToFreedom : Infinity)
+
+    assert.deepEqual(engine.now.months, toTheEnd.sort((a, b) => a - b))
+    assert.ok(toTheEnd.includes(Infinity))
+  }
+})
+
 test("surprise bills are guessed from your own repairs once there's enough of a log", () => {
   const ledger = ledgerWith({ assets: [{ id: "car", name: "Civic", category: "vehicle" }] })
   const log = (months, amount, type = "repair") => ledger.data.upkeep.push({ id: `${months}`, assetId: "car", date: monthsAgo(months), type, name: "Fix", amount })

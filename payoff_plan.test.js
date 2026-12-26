@@ -11,7 +11,7 @@ test("pays off an interest-free card in balance / payment months", () => {
 
   assert.equal(plan.monthsToFreedom, 10)
   assert.equal(plan.totalInterest, 0)
-  assert.equal(plan.totalPaid, 1000)
+  assert.equal(plan.months.reduce((sum, { paidCents }) => sum + paidCents, 0), 100000)
   assert.deepEqual(plan.debtFreeOn, new Date(2027, 9, 1))
 })
 

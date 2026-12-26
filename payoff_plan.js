@@ -37,8 +37,10 @@ export class PayoffPlan {
   // is what's still due on the minimums you've started ({ cardId: dollars }, 0
   // when paid). Balances already reflect it, so the first month only plans the rest.
   // surprises is what lands on a card without warning, month by month in dollars.
+  // mostPayable (dollars, by month) saves time when only the outcome matters: with more debt
+  // than that there's no way out, so it stops looking.
   constructor(options) {
-    const { cards, monthlyPayment, strategy = "avalanche", startOn = new Date(), rollover = true, extras = [], charges = true, paidNow = 0, minimumsLeft = {}, pastDue = {}, surprises = [] } = options
+    const { cards, monthlyPayment, strategy = "avalanche", startOn = new Date(), rollover = true, extras = [], charges = true, paidNow = 0, minimumsLeft = {}, pastDue = {}, surprises = [], mostPayable = [] } = options
     this.options = options
     // A card whose whole balance moved elsewhere stays: you might still be charging on it.
     this.cards = cards.filter(card => toCents(card.balance) > 0 || card.movedOut)
@@ -47,6 +49,7 @@ export class PayoffPlan {
     this.rollover = rollover
     this.charges = charges
     this.surprises = surprises
+    this.mostPayable = mostPayable
     this.extras = extrasByMonth(extras, this.startOn)
 
     // A fixed amount, or a function of the month (when it follows your paychecks).
@@ -80,7 +83,6 @@ export class PayoffPlan {
     return this.months.length - 1 + (last.availableCents > 0 ? Math.min(1, last.paidCents / last.availableCents) : 1)
   }
   get totalInterest() { return sum(this.months.map(m => m.interestCents)) / 100 }
-  get totalPaid() { return sum(this.months.map(m => m.paidCents)) / 100 }
   get thisMonth() { return this.months[0]?.payments ?? [] }
   get chargesTotal() { return this.charges ? sum(this.cards.map(card => toCents(card.monthlyCharges))) / 100 : 0 }
 
@@ -123,6 +125,9 @@ export class PayoffPlan {
     return cents / 100
   }
 
+  // The same, windfalls included.
+  moneyIn(index) { return this.regularMoneyIn(index) + (this.extras.get(index) ?? 0) / 100 }
+
   // The month's payment plus its windfalls. Never less than the minimums: those
   // get paid no matter what. This month, what you've already paid comes off.
   #budgetFor(index) {
@@ -140,7 +145,7 @@ export class PayoffPlan {
       card,
       cents: toCents(card.balance),
       minimumCents: minimumCentsFor(card),
-      rate: 0
+      promoMonths: promoMonthsFor(card, this.startOn)
     }))
 
     this.months = []
@@ -149,11 +154,10 @@ export class PayoffPlan {
     this.paysOff = true
 
     for (let index = 0; accounts.some(a => a.cents > 0); index++) {
-      if (index >= MAX_MONTHS) { this.paysOff = false; break }
+      if (index >= MAX_MONTHS || sum(accounts.map(a => a.cents)) / 100 > this.mostPayable[index]) { this.paysOff = false; break }
 
-      const date = addMonths(this.startOn, index)
       const open = accounts.filter(a => a.cents > 0)
-      open.forEach(a => { a.rate = rateOn(a.card, date) })
+      open.forEach(a => { a.rate = Number(index < a.promoMonths ? a.card.promoApr : a.card.apr) || 0 })
 
       const paid = new Map()
       const pay = (account, cents) => {
@@ -190,13 +194,10 @@ export class PayoffPlan {
           this.payoffs.set(account.card.id, index)
         }
 
-        if (isPromoFinalMonth(account.card, date) && account.cents > 0) {
-          this.promoLeftovers.set(account.card.id, account.cents)
-        }
+        if (index === account.promoMonths - 1 && account.cents > 0) this.promoLeftovers.set(account.card.id, account.cents)
       }
 
       this.months.push({
-        date,
         payments: open.map(a => ({ card: a.card, amount: (paid.get(a.card.id) ?? 0) / 100, rate: a.rate })),
         extras,
         paidCents: sum([...paid.values()]),
@@ -234,11 +235,10 @@ export function rateOn(card, date) {
 
 function promoEndFor(card) { return parseDate(card.promoEndsOn) }
 
-function isPromoFinalMonth(card, date) {
+// How many months, starting with this one, begin before the promo ends.
+function promoMonthsFor(card, startOn) {
   const end = promoEndFor(card)
-  if (!end) return false
-  const next = addMonths(date, 1)
-  return date < end && next >= end
+  return end ? monthsBetween(startOn, end) + (end.getDate() > 1 ? 1 : 0) : 0
 }
 
 function extrasByMonth(extras, startOn) {
