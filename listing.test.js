@@ -13,7 +13,7 @@ const closetWith = items => {
 const jacket = { id: "jacket", name: "Denim jacket", asking: 45, photos: ["front", "back"] }
 const details = { brand: "Northfield", size: "M", condition: "like-new", notes: "small mark on the left cuff" }
 const titled = attributes => writeListing({ name: "Denim jacket", ...attributes }).title
-const listingOf = (ledger, id = "jacket") => ledger.listing(ledger.find("closet", id))
+const listingOf = (ledger, id = "jacket") => ledger.clothes.listing(ledger.find("closet", id))
 
 test("a listing says everything you entered", () => {
   assert.deepEqual(writeListing({ ...jacket, ...details }), {
@@ -43,14 +43,14 @@ test("a bundle's listing says what's in it, and that the price is for all of it"
     { id: "red", name: "Red tee, size L", asking: 8, photos: ["red"] },
     { id: "socks", name: "Socks", pieces: 6 }
   ])
-  ledger.saveBundle({ name: "Tee bundle", asking: 20, photos: ["pile"], contents: ["blue", "red", "socks"] })
-  const bundle = ledger.inStock[0]
+  ledger.clothes.saveBundle({ name: "Tee bundle", asking: 20, photos: ["pile"], contents: ["blue", "red", "socks"] })
+  const bundle = ledger.clothes.inStock[0]
 
-  assert.deepEqual(ledger.listing(bundle).written, {
+  assert.deepEqual(ledger.clothes.listing(bundle).written, {
     title: "Tee bundle, 8 pieces",
     description: "8 pieces, sold together:\n• Blue tee, size M, good. Faded a little.\n• Red tee, size L\n• Socks, 6 pieces\n\nAsking $20 for all of it."
   })
-  assert.deepEqual(ledger.photosOf(bundle), ["pile", "blue", "red"])
+  assert.deepEqual(ledger.clothes.photosOf(bundle), ["pile", "blue", "red"])
   assert.deepEqual(writeListing({ name: "10 t-shirts", asking: 40 }, { pieces: 10 }), {
     title: "10 t-shirts",
     description: "10 pieces, sold together.\n\nAsking $40 for all of it."
@@ -59,7 +59,7 @@ test("a bundle's listing says what's in it, and that the price is for all of it"
 
 test("the app's words keep up with the item; yours stay as you wrote them", () => {
   const ledger = closetWith([jacket])
-  ledger.saveListing({ id: "jacket", ...details, title: "Northfield Denim jacket, size M", description: "Best jacket I own." })
+  ledger.clothes.saveListing({ id: "jacket", ...details, title: "Northfield Denim jacket, size M", description: "Best jacket I own." })
   assert.equal(ledger.find("closet", "jacket").title, "") // the app wrote it, so it isn't kept
   assert.equal(listingOf(ledger).description, "Best jacket I own.")
   assert.equal(listingOf(ledger).outdated, false)
@@ -69,14 +69,14 @@ test("the app's words keep up with the item; yours stay as you wrote them", () =
   assert.equal(listingOf(ledger).description, "Best jacket I own.")
   assert.equal(listingOf(ledger).outdated, true)
 
-  ledger.saveListing({ id: "jacket", ...details, title: "", description: "" }) // cleared, so written again
+  ledger.clothes.saveListing({ id: "jacket", ...details, title: "", description: "" }) // cleared, so written again
   assert.match(listingOf(ledger).description, /Asking \$30\.$/)
   assert.equal(listingOf(ledger).outdated, false)
 })
 
 test("a listing leaves the item's price, photos, and sale alone, and comes back from a backup", () => {
   const ledger = closetWith([jacket])
-  ledger.saveListing({ id: "jacket", ...details, title: "My title", description: "" })
+  ledger.clothes.saveListing({ id: "jacket", ...details, title: "My title", description: "" })
   ledger.save("closet", { id: "jacket", name: "Denim jacket", asking: 45, pieces: null, photos: ["front"] }) // what the item's own form saves
   const backup = ledger.export()
   ledger.reset()

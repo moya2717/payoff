@@ -93,7 +93,7 @@ export class MoneyForecast {
   #closetMoney() {
     const amount = this.ledger.safeToSpend(this.today)?.fromCloset
     if (!amount) return []
-    const card = this.ledger.saleCard.name
+    const card = this.ledger.plan().focus.name
     return [{ key: "closet", type: "extra", name: `Closet sales to ${card}`, card, due: this.today, on: this.today, amount: -amount }]
   }
 

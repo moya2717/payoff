@@ -6,7 +6,7 @@ import { parseDate } from "./pay_schedule.js"
 import { FORMS, sheet, renderFields } from "./forms.js"
 
 export function renderCloset(ledger) {
-  const { inStock, sold } = ledger
+  const { inStock, sold } = ledger.clothes
   if (inStock.length + sold.length === 0) return html`${back()}${emptyState()}`
 
   return html`
@@ -24,7 +24,7 @@ export function renderCloset(ledger) {
 
     <section>
       <button class="primary wide first" data-action="new" data-kind="closet">Add items</button>
-      ${ledger.bundleChoices().length > 1 ? html`<button class="secondary wide" data-action="bundle">🧺 Bundle items together</button>` : ""}
+      ${ledger.clothes.bundleChoices().length > 1 ? html`<button class="secondary wide" data-action="bundle">🧺 Bundle items together</button>` : ""}
       <button class="secondary wide" data-action="export-closet">🖨️ Print or share the list</button>
     </section>
 
@@ -48,7 +48,7 @@ export function renderCloset(ledger) {
 
 // The way in, from another screen.
 export function closetRow(ledger) {
-  const { inStock, sold } = ledger
+  const { inStock, sold } = ledger.clothes
   const empty = inStock.length + sold.length === 0
 
   return html`
@@ -68,7 +68,7 @@ export function closetRow(ledger) {
 
 // "$40.00 paid to Visa", or "" when none of a sale's money has gone to a card.
 export function paidTo(ledger, item) {
-  return ledger.salePayments(item).map(({ amount, refId }) => `${money(amount)} paid to ${ledger.accountName(`card:${refId}`)}`).join(", ")
+  return ledger.clothes.paymentsFor(item).map(({ amount, refId }) => `${money(amount)} paid to ${ledger.accountName(`card:${refId}`)}`).join(", ")
 }
 
 function back() {
@@ -76,9 +76,9 @@ function back() {
 }
 
 function toSend(ledger, sold) {
-  const amount = sum(sold, item => ledger.unsent(item))
+  const amount = sum(sold, item => ledger.clothes.unsent(item))
   if (amount <= 0) return ""
-  const card = ledger.saleCard
+  const card = ledger.plan().focus
 
   return html`
     <section>
@@ -101,18 +101,18 @@ function worth(lead, impact) {
   return `${lead} about ${plural(days, "day")} closer to debt-free${impact.interest >= 1 ? `, with ${whole(impact.interest)} less interest` : ""}.`
 }
 
-function pieces(ledger, items) { return sum(items, item => ledger.pieces(item)) }
+function pieces(ledger, items) { return sum(items, item => ledger.clothes.pieces(item)) }
 
 // "10 pieces", or what's in it when the bundle holds items from the list.
 function insideOf(ledger, item) {
-  const contents = ledger.contents(item)
-  const count = ledger.pieces(item)
+  const contents = ledger.clothes.contents(item)
+  const count = ledger.clothes.pieces(item)
   if (contents.length) return `${count} pieces: ${contents.map(inside => inside.name).join(", ")}`
   return count > 1 ? `${count} pieces` : ""
 }
 
 function photo(ledger, item) {
-  const cover = ledger.coverOf(item)
+  const cover = ledger.clothes.coverOf(item)
   return cover ? html`<img class="cover" data-photo="${cover}" alt="">` : ""
 }
 
@@ -120,7 +120,7 @@ function stockRow(ledger, item) {
   const inside = insideOf(ledger, item)
 
   return html`
-    <li class="row" ${ledger.contents(item).length ? html`data-action="bundle"` : html`data-action="edit" data-kind="closet"`} data-id="${item.id}">
+    <li class="row" ${ledger.clothes.contents(item).length ? html`data-action="bundle"` : html`data-action="edit" data-kind="closet"`} data-id="${item.id}">
       ${photo(ledger, item)}
       <div class="grow">
         <strong>${item.name}</strong>
@@ -136,12 +136,12 @@ function stockRow(ledger, item) {
 }
 
 function soldRow(ledger, item) {
-  const waiting = ledger.unsent(item)
-  const payments = ledger.salePayments(item)
+  const waiting = ledger.clothes.unsent(item)
+  const payments = ledger.clothes.paymentsFor(item)
   const days = Math.round(sum(payments, payment => payment.impact?.days))
   const details = [
     `Sold ${shortDate(parseDate(item.soldOn))}`,
-    ledger.pieces(item) > 1 ? `${ledger.pieces(item)} pieces` : "",
+    ledger.clothes.pieces(item) > 1 ? `${ledger.clothes.pieces(item)} pieces` : "",
     paidTo(ledger, item),
     waiting > 0 && payments.length ? `${money(waiting)} still to send` : "",
     days >= 1 ? `${plural(days, "day")} closer` : "",
@@ -187,8 +187,8 @@ export function renderSaleForm(ledger, item, today) {
 
 // The details up top, and the words they make underneath, ready to change, copy, or share.
 export function renderListingForm(ledger, item) {
-  const { written, title, description, outdated } = ledger.listing(item)
-  const photos = ledger.photosOf(item)
+  const { written, title, description, outdated } = ledger.clothes.listing(item)
+  const photos = ledger.clothes.photosOf(item)
   const details = renderFields(FORMS.listing.fields, item).slice(0, -2) // the words get boxes of their own
 
   return sheet("listing", { title: item.name, id: item.id }, html`

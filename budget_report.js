@@ -176,7 +176,7 @@ export function buildBudgetReport(ledger, { now = new Date() } = {}) {
   for (let month = nextMonth(monthKey(now), -5); month <= monthKey(now); month = nextMonth(month)) months.push(month)
   const upkeep = ledger.expensesByMonth({}, now, 6)
   const rows = months.map((month, i) => {
-    const recap = ledger.recap(month)
+    const recap = ledger.wins.recap(month)
     return { month, paid: recap.paid, debt: ledger.data.history?.[month]?.debt, upkeep: upkeep[i]?.total ?? 0 }
   }).filter(row => row.paid > 0 || row.debt !== undefined || row.upkeep > 0)
 

@@ -65,20 +65,20 @@ export function bossPanel(plan) {
 
 // Streak, badges, and this month's recap, in one line under the hero.
 export function winsLine(ledger) {
-  const { current } = ledger.streak
-  const earned = ledger.badges.filter(badge => badge.earnedOn).length
+  const { current } = ledger.wins.streak
+  const earned = ledger.wins.badges.filter(badge => badge.earnedOn).length
 
   return html`
     <div class="wins">
       ${current > 0 ? html`<span>🔥 ${plural(current, "month")} on time</span>` : ""}
-      <a href="#cards" data-action="tab" data-tab="cards">🏅 ${earned}/${ledger.badges.length} badges</a>
+      <a href="#cards" data-action="tab" data-tab="cards">🏅 ${earned}/${ledger.wins.badges.length} badges</a>
       <button class="link" data-action="recap">This month →</button>
     </div>
   `
 }
 
 export function recapBanner(ledger) {
-  const recap = ledger.recapReady
+  const recap = ledger.wins.recapReady
   if (!recap) return ""
   return html`<button class="recap-ready wide" data-action="recap" data-month="${recap.month}">🎁 Your ${monthName(recap.month)} recap is ready</button>`
 }
@@ -86,7 +86,7 @@ export function recapBanner(ledger) {
 // Defeated cards and every badge, earned or still to win.
 export function trophyShelf(ledger) {
   const defeated = ledger.defeated
-  const badges = ledger.badges
+  const badges = ledger.wins.badges
 
   return html`
     <section>

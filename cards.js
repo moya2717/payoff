@@ -87,7 +87,7 @@ function card(card, status, isBoss) {
 }
 
 // Paid up, coming due, or late: the one line that says what to do next.
-export function dueLine(status) {
+function dueLine(status) {
   if (!status) return ""
   const { state, next, daysLeft } = status
 

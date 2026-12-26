@@ -498,7 +498,7 @@ test("the monthly recap adds up what you paid and what it did", () => {
   ledger.markDone({ key: "extra:a", type: "extra", refId: card(ledger, "Visa").id, name: "Extra", amount: 300 })
   ledger.markDone({ key: "extra:b", type: "extra", refId: card(ledger, "Store").id, name: "Extra", amount: 400 })
 
-  const recap = ledger.recap(month)
+  const recap = ledger.wins.recap(month)
   assert.equal(recap.paid, 700)
   assert.equal(recap.payments, 2)
   assert.equal(recap.debtDown, 700)
@@ -782,19 +782,19 @@ test("adding or deleting a card isn't progress, and doesn't erase any", on("2027
 
   ledger.save("cards", { name: "B", balance: 1500, apr: 20, minimumPayment: 40 })
   assert.equal(ledger.progress.paid, 2000)
-  assert.equal(ledger.recap().debtDown, 2000)
+  assert.equal(ledger.wins.recap().debtDown, 2000)
 
   ledger.destroy("cards", card(ledger, "B").id)
   assert.equal(ledger.progress.paid, 2000)
-  assert.equal(ledger.recap().debtDown, 2000)
+  assert.equal(ledger.wins.recap().debtDown, 2000)
 }))
 
 test("the recap says so when debt grew or a payment is still missed", on("2027-01-20", () => {
   const ledger = household({ incomes: [], cards: [{ name: "A", balance: 5000, apr: 20, minimumPayment: 100, dueDay: 10, lastPaymentOn: "2026-12-08", lastPaymentAmount: 100 }] })
   ledger.checkIn({ balances: { [card(ledger, "A").id]: 5400 } })
 
-  assert.equal(ledger.recap().debtDown, -400)
-  assert.equal(ledger.recap().stillLate, 1)
+  assert.equal(ledger.wins.recap().debtDown, -400)
+  assert.equal(ledger.wins.recap().stillLate, 1)
 }))
 
 test("paying this month's minimum never makes the plan look worse than minimums only", on("2027-01-04", () => {

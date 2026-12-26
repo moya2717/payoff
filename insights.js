@@ -59,7 +59,7 @@ export function budgetInsights(ledger, { now = new Date(), limit = 6 } = {}) {
 
   const { paid, percent } = ledger.progress
   if (paid >= 1) {
-    const streak = ledger.streak.current
+    const streak = ledger.wins.streak.current
     add("good", `You've paid down ${whole(paid)} (${Math.floor(percent)}%) since you started${streak > 1 ? `, with ${streak} months of on-time payments in a row` : ""}.`)
   }
 

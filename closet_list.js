@@ -15,11 +15,11 @@ const PHOTO = 34
 
 // squares is a Map of photo id → JPEG bytes, from Photos.
 export function buildClosetList(ledger, { now = new Date(), squares = new Map() } = {}) {
-  const { inStock, sold } = ledger
+  const { inStock, sold } = ledger.clothes
   const pdf = new PdfDocument({ title: "Closet for cash" })
   const right = pdf.width - MARGIN
-  const pieces = items => sum(items, item => ledger.pieces(item))
-  const rows = items => items.map(item => ({ item, square: squares.get(ledger.coverOf(item)), pieces: ledger.pieces(item), contents: ledger.contents(item) }))
+  const pieces = items => sum(items, item => ledger.clothes.pieces(item))
+  const rows = items => items.map(item => ({ item, square: squares.get(ledger.clothes.coverOf(item)), pieces: ledger.clothes.pieces(item), contents: ledger.clothes.contents(item) }))
 
   pdf.text("Closet for cash", MARGIN, MARGIN + 20, { size: 22, bold: true, color: INK })
   pdf.text(`Made with Payoff on ${fullDate(now)}`, MARGIN, MARGIN + 38, { size: 9, color: MUTED })

@@ -111,7 +111,7 @@ export class CheckIn {
   #unexplained({ paid = true } = {}) {
     if (!this.readsChecking) return 0
     const paychecks = paid ? sum(this.steps.filter(({ type }) => type === "paycheck"), "owed") : 0
-    return Number(this.ledger.data.accounts.checking) + paychecks + this.ledger.closetMoneySince(this.today) - this.accounts.checking - this.usual
+    return Number(this.ledger.data.accounts.checking) + paychecks + this.ledger.clothes.newMoneyBy(this.today) - this.accounts.checking - this.usual
   }
 
   // What each balance you typed says it received: a payment to a card, or money to savings.

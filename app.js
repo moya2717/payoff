@@ -107,8 +107,8 @@ const actions = {
   },
 
   recap({ month = monthKey(new Date()) }) {
-    openSheet(renderRecap(ledger.recap(month), { isCurrent: month === monthKey(new Date()) }))
-    if (month === ledger.recapReady?.month) ledger.update({ recapSeen: month })
+    openSheet(renderRecap(ledger.wins.recap(month), { isCurrent: month === monthKey(new Date()) }))
+    if (month === ledger.wins.recapReady?.month) ledger.update({ recapSeen: month })
   },
 
   // What a race really cost goes in the expense log, paid from what you set aside.
@@ -121,32 +121,32 @@ const actions = {
   sell: ({ id }) => openSheet(renderSaleForm(ledger, ledger.find("closet", id), today())),
 
   "toggle-sent"({ id }) {
-    if (ledger.unsent(ledger.find("closet", id)) > 0) ledger.sendSale(id)
-    else ledger.unsendSale(id)
+    if (ledger.clothes.unsent(ledger.find("closet", id)) > 0) ledger.clothes.send(id)
+    else ledger.clothes.unsend(id)
   },
 
   restock({ id }) {
     const item = ledger.find("closet", id)
     const sent = paidTo(ledger, item)
     if (sent && !confirm(`Put "${item.name}" back in stock? This also takes back the payment: ${sent}.`)) return
-    ledger.restock(id)
+    ledger.clothes.restock(id)
     dialog.close()
   },
 
   bundle({ id }) {
-    const bundle = id && { ...ledger.find("closet", id), contents: ledger.contents({ id }).map(item => item.id) }
-    openSheet(renderForm("bundle", bundle, { choices: ledger.bundleChoices(id) }))
+    const bundle = id && { ...ledger.find("closet", id), contents: ledger.clothes.contents({ id }).map(item => item.id) }
+    openSheet(renderForm("bundle", bundle, { choices: ledger.clothes.bundleChoices(id) }))
   },
 
   listing: ({ id }) => openSheet(renderListingForm(ledger, ledger.find("closet", id))),
 
   copy({ words }, button) {
-    copy(ledger.listing(ledger.saveListing(readForm(button.form).record))[words], button)
+    copy(ledger.clothes.listing(ledger.clothes.saveListing(readForm(button.form).record))[words], button)
   },
 
   async "share-listing"(_, button) {
-    const item = ledger.saveListing(readForm(button.form).record)
-    const { title, description } = ledger.listing(item)
+    const item = ledger.clothes.saveListing(readForm(button.form).record)
+    const { title, description } = ledger.clothes.listing(item)
     share(await photosToShare(item), [title, description].filter(Boolean).join("\n\n"))
   },
 
@@ -159,7 +159,7 @@ const actions = {
   },
 
   async "export-closet"() {
-    const covers = [...ledger.inStock, ...ledger.sold].map(item => ledger.coverOf(item)).filter(Boolean)
+    const covers = [...ledger.clothes.inStock, ...ledger.clothes.sold].map(item => ledger.clothes.coverOf(item)).filter(Boolean)
     sharePdf("closet", buildClosetList(ledger, { squares: await photos.squares(covers) }))
   },
 
@@ -247,14 +247,14 @@ const actions = {
     if (confirm("Erase all your cards, bills, budget, and closet from this phone? This can't be undone.")) ledger.reset()
   },
 
-  "export-photos": async () => shareJson("photos", await photos.export(ledger.photoIds)),
+  "export-photos": async () => shareJson("photos", await photos.export(ledger.clothes.photoIds)),
   export: () => shareJson("backup", ledger.export())
 }
 
 // What goes with a record, and what stays behind.
 function beforeDeleting(kind, record) {
   const { id, name } = record
-  const inside = kind === "closet" && !record.soldOn && ledger.contents(record).length
+  const inside = kind === "closet" && !record.soldOn && ledger.clothes.contents(record).length
   if (inside) return `Take "${name}" apart? Its ${inside} items go back on the list, each on its own.`
 
   const entries = kind === "assets" ? ledger.upkeepFor(id).length : 0
@@ -275,7 +275,7 @@ function earlier(a, b) { return a < b ? a : b }
 
 function today() { return isoDate(new Date()) }
 
-function photosToShare(item) { return photos.files(ledger.photosOf(item), fileName(item.name) || "item") }
+function photosToShare(item) { return photos.files(ledger.clothes.photosOf(item), fileName(item.name) || "item") }
 
 document.addEventListener("click", event => {
   const target = event.target.closest("[data-action]")
@@ -289,8 +289,8 @@ const saves = {
   payment: record => ledger.markDone({ ...record, refId: record.refId || null }),
   checkin: record => ledger.checkIn(record),
   sale: record => ledger.save("closet", record),
-  bundle: record => ledger.saveBundle(record),
-  listing: record => ledger.saveListing(record)
+  bundle: record => ledger.clothes.saveBundle(record),
+  listing: record => ledger.clothes.saveListing(record)
 }
 
 dialog.addEventListener("submit", event => {
@@ -337,7 +337,7 @@ dialog.addEventListener("change", event => {
     button.insertAdjacentHTML("beforebegin", photoInForm(id))
     photos.add(id, file).then(() => switchBackground(id), error => {
       takeOff(id, form)
-      ledger.forgetPhoto(id)
+      ledger.clothes.forgetPhoto(id)
       const message = `Photo not saved. ${error.message}`
       if (form.isConnected && dialog.open) showError(form, message)
       else toast(`📷 ${message}`)
@@ -375,10 +375,10 @@ function takeOff(id, form) {
 
 // Once a form closes, photos no item uses go away: ones you took off, ones you
 // added and then cancelled, and ones whose item is gone.
-let keptPhotos = ledger.photoIds
+let keptPhotos = ledger.clothes.photoIds
 function sweepPhotos() {
   if (dialog.open) return
-  const used = ledger.photoIds
+  const used = ledger.clothes.photoIds
   for (const id of keptPhotos) if (!used.has(id)) photos.destroy(id).catch(() => {})
   keptPhotos = used
 }
@@ -401,7 +401,7 @@ dialog.addEventListener("change", ({ target }) => {
 
 function rewriteListing(form) {
   const { record } = readForm(form)
-  const { written } = ledger.listing({ ...ledger.find("closet", record.id), ...record })
+  const { written } = ledger.clothes.listing({ ...ledger.find("closet", record.id), ...record })
 
   for (const [words, text] of Object.entries(written)) {
     const box = form.elements[words]

@@ -82,7 +82,7 @@ export class OddsEngine {
 }
 
 // What you typed in, or else a guess: your own repair log when there's enough of it.
-export function setbacksFor(ledger, now = new Date()) {
+function setbacksFor(ledger, now = new Date()) {
   const typed = Object.fromEntries(Object.entries(ledger.data.setbacks).filter(([, value]) => isSet(value)))
   return { ...guessSetbacks(ledger, now), ...typed }
 }

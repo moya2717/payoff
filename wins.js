@@ -3,9 +3,10 @@
 // checking in), so there's nothing extra to keep up with. Streaks count months,
 // not days: missing a Tuesday never breaks anything.
 
-import { isoDate } from "./pay_schedule.js"
+import { isoDate, addMonths } from "./pay_schedule.js"
+import { round, sum } from "./helpers.js"
 
-export const BADGES = [
+const BADGES = [
   { id: "first-swing", emoji: "🥊", name: "First swing", goal: "Check off your first card payment.", earned: c => c.cardPayments > 0 },
   { id: "checked-in", emoji: "📋", name: "Checked in", goal: "Do your first monthly check-in.", earned: c => c.checkIns > 0 },
   { id: "clean-sweep", emoji: "🧹", name: "Clean sweep", goal: "Check off everything on a paycheck.", earned: c => c.cleanSweep },
@@ -27,6 +28,78 @@ export const BADGES = [
 // The badges you've just earned, given where things stand.
 export function newBadges(earned, context) {
   return BADGES.filter(badge => !earned[badge.id] && badge.earned(context))
+}
+
+// How it's going, read from what's in the ledger.
+export class Wins {
+  constructor(ledger) {
+    this.ledger = ledger
+    this.data = ledger.data
+  }
+
+  get badges() { return BADGES.map(badge => ({ ...badge, earnedOn: this.data.badges[badge.id] ?? null })) }
+
+  // Months in a row with every card paid on time.
+  get streak() {
+    const activity = [...this.ledger.cardPayments.map(({ on }) => on), ...this.data.cards.map(card => card.lastPaymentOn)]
+    return onTimeStreak({ activity, misses: [...this.#caughtUpDates, ...this.#missedDates] })
+  }
+
+  // Due dates you missed: the ones you've caught up on, and the ones you haven't.
+  get #caughtUpDates() { return this.data.payments.filter(({ type }) => type === "pastdue").map(({ key }) => key.split(":")[2]) }
+  get #missedDates() { return this.ledger.lateCards().flatMap(({ status }) => status.missed.map(isoDate)) }
+
+  // What badges are earned with.
+  get cardPayments() { return this.ledger.cardPayments.length }
+  get checkIns() { return Number(this.data.checkIns) || 0 }
+  get paid() { return this.ledger.progress.paid }
+  get percent() { return this.ledger.progress.percent }
+  get saved() { return this.ledger.knowsSavedSoFar ? this.ledger.savedSoFar : 0 }
+  get defeated() { return this.ledger.defeated.length }
+  get bestStreak() { return this.streak.best }
+  get debt() { return this.ledger.debtTotal }
+  get hadDebt() { return Number(this.data.startDebt) > 0 && this.data.cards.length > 0 }
+
+  // A paycheck with everything checked off, this month or last.
+  get cleanSweep() {
+    const { ledger } = this
+    if (!ledger.payroll.isDated || this.data.payments.length === 0) return false
+    const now = new Date()
+    return [...ledger.checksIn(addMonths(now, -1), now), ...ledger.checksIn(now, now)].some(check => {
+      const steps = ledger.checklist(check)
+      return ledger.receiptFor(check).payment && steps.length > 0 && steps.every(step => step.payment)
+    })
+  }
+
+  // A month at a glance: what you paid, what moved, what you won.
+  recap(month = monthKey(new Date())) {
+    const inMonth = iso => Boolean(iso?.startsWith(month))
+    const payments = this.ledger.cardPayments.filter(({ check, on }) => inMonth(check ?? on))
+    const start = this.data.history[month]?.debt
+    const end = this.data.history[nextMonth(month)]?.debt ?? (month === monthKey(new Date()) ? this.debt : undefined)
+
+    return {
+      month,
+      paid: sum(payments, "amount"),
+      payments: payments.length,
+      debtDown: start === undefined || end === undefined ? null : round(start - end),
+      days: Math.round(sum(payments, ({ impact }) => impact?.days)),
+      interest: sum(payments, ({ impact }) => impact?.interest),
+      defeated: this.data.cards.filter(card => inMonth(card.paidOffOn)),
+      badges: this.badges.filter(badge => inMonth(badge.earnedOn)),
+      missed: this.#caughtUpDates.filter(inMonth).length,
+      stillLate: this.#missedDates.filter(inMonth).length,
+      streak: this.streak.current
+    }
+  }
+
+  // Last month's recap, until you've seen it.
+  get recapReady() {
+    const last = nextMonth(monthKey(new Date()), -1)
+    if (this.data.recapSeen >= last) return null
+    const recap = this.recap(last)
+    return recap.payments > 0 || recap.badges.length || recap.defeated.length ? recap : null
+  }
 }
 
 // Months in a row with card payments and nothing missed. The current month
