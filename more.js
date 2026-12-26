@@ -24,15 +24,6 @@ export function renderMore(ledger) {
     </section>
 
     <section>
-      <h3>Reminders</h3>
-      <div class="card-panel">
-        <p>Add the next 12 months of paydays, bill due dates, and card payments to your iPhone Calendar, with alerts a few days before each one is due. Card reminders include the exact amount the plan says to pay.</p>
-        <button class="secondary wide" data-action="calendar">Add to Calendar</button>
-        <small class="note">Tip: create a calendar called "Payoff" first and choose it when importing. When your plan changes, delete that calendar and import a fresh copy.</small>
-      </div>
-    </section>
-
-    <section>
       <h3>How the plan works</h3>
       <div class="card-panel prose">
         <p>Each month, every card gets its <strong>minimum payment</strong> so you never pay late fees. Everything else goes to <strong>one focus card</strong> until it's paid off. Then that card's whole payment rolls onto the next one.</p>

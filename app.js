@@ -4,7 +4,6 @@
 
 import { Ledger } from "./ledger.js"
 import { CheckIn } from "./check_in.js"
-import { buildCalendar } from "./calendar.js"
 import { renderToday } from "./today.js"
 import { renderPlan, renderWhatIf } from "./plan.js"
 import { renderPaychecks, renderPaymentForm } from "./paychecks.js"
@@ -25,7 +24,7 @@ import { buildClosetList } from "./closet_list.js"
 import { monthKey } from "./wins.js"
 import { isoDate } from "./pay_schedule.js"
 import { Photos, PHOTO_BACKUP } from "./photos.js"
-import { share, sharePdf, shareJson, shareCalendar, copy, fileName } from "./sharing.js"
+import { share, sharePdf, shareJson, copy, fileName } from "./sharing.js"
 import { toast } from "./toasts.js"
 
 // A screen that opens from a tab, rather than the tab bar, keeps that tab lit.
@@ -234,8 +233,6 @@ const actions = {
     view.monthOffset += Number(step)
     render()
   },
-
-  calendar: () => shareCalendar(buildCalendar(ledger)),
 
   destroy({ kind, id }) {
     if (!confirm(beforeDeleting(kind, ledger.find(kind, id)))) return

@@ -35,7 +35,6 @@ export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
     <section>
       ${howToCheckOff}
       <p class="note">Each paycheck pays for everything due from that payday until the day before the next one. That's why a late-month check often covers next month's rent. Leftovers differ from check to check because bills don't land evenly, and your payoff plan follows these exact amounts.</p>
-      <button class="secondary wide" data-action="calendar">Add paydays and due dates to Calendar</button>
     </section>
   `
 }

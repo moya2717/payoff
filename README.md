@@ -116,8 +116,6 @@ Settings, backups, and reports are behind the gear.
 - **Credit-line gauge**: each card shows how much of its limit you're using,
   heading to 0%.
 - **Nicknames**: name every income, bill, card, and expense however you like.
-- **Calendar reminders**: export 12 months of paydays, bill due dates, and card
-  payments (with the plan's exact amounts) to the iPhone Calendar, with alerts.
 - **Avalanche or Snowball**: highest APR first (usually cheapest) or smallest balance
   first (quickest wins), with the dollar difference between them.
 - **0% promo awareness**: promo cards get only their minimum until the promo ends,
@@ -195,7 +193,6 @@ one-person framework"):
   - `check_in.js`: what happened since last time, from the balances you type.
   - `spending_pace.js`: how fast everyday money leaves, and how sure we are.
   - `odds_engine.js`: the payoff plan, played 1,000 times with setbacks.
-  - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
   - `closet_list.js`: the closet, ready to print.
   - `listing.js`: writes the words for selling something, from what you entered.
@@ -227,7 +224,7 @@ paycheck_plan.js, race_fund.js,
 card_status.js, wins.js,
 money_forecast.js, check_in.js, spending_pace.js,
 odds_engine.js,
-calendar.js, upkeep.js, pdf_document.js,
+upkeep.js, pdf_document.js,
 expense_report.js, closet_list.js, listing.js, photos.js,
 cutout.js, cutout_worker.js
                         the business logic (models, all tested)

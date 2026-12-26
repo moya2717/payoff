@@ -4,7 +4,6 @@ import { Ledger } from "./ledger.js"
 import { RaceFund } from "./race_fund.js"
 import { renderBudget } from "./budget.js"
 import { renderToday } from "./today.js"
-import { buildCalendar } from "./calendar.js"
 
 // Paid every other Friday. The check from Jan 1, 2027 is the one you're living on.
 const NOW = "2027-01-04T12:00:00"
@@ -65,7 +64,6 @@ test("each paycheck gets its own line, and that much less goes to cards", at(() 
   assert.deepEqual(after.map((check, i) => Math.round(before[i].forCards - check.forCards)), [49, 49, 48])
   assert.deepEqual([lineFor(ledger, id).name, lineFor(ledger, id).amount, lineFor(ledger, id).type], ["Set aside for Spring 10K", 49, "savings"])
   assert.match(String(renderToday(ledger)), /Set aside for Spring 10K/)
-  assert.match(buildCalendar(ledger).replace(/\r\n /g, ""), /Set aside for Spring 10K: \$49\.00/)
 }))
 
 test("ticking it moves the money once: out of checking, into savings, and off what's left", at(() => {

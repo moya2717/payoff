@@ -4,7 +4,6 @@ import { isoDate } from "./pay_schedule.js"
 
 export function sharePdf(name, contents) { return share([dated(name, "pdf", contents, "application/pdf")]) }
 export function shareJson(name, contents) { return share([dated(name, "json", contents, "application/json")]) }
-export function shareCalendar(contents) { return share([new File([contents], "payoff-calendar.ics", { type: "text/calendar" })]) }
 
 // On iPhone this opens the share sheet (Save to Files, AirDrop, Mail…).
 // Elsewhere it downloads the files and copies the words.

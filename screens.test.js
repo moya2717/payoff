@@ -4,7 +4,6 @@ import { Ledger } from "./ledger.js"
 import { renderToday } from "./today.js"
 import { renderPlan } from "./plan.js"
 import { isoDate } from "./pay_schedule.js"
-import { buildCalendar } from "./calendar.js"
 
 // What the screens say has to agree with the math behind them.
 
@@ -23,17 +22,6 @@ test("a card with nothing ahead of it isn't told to wait its turn", () => {
   assert.match(today, /first in line, but there&#39;s no extra money/)
   assert.doesNotMatch(today, /higher-priority cards/)
   assert.doesNotMatch(String(renderPlan(ledger)), /This plan saves you/) // it is the minimums
-})
-
-test("a reminder doesn't call a payment the minimum when it's more", () => {
-  const ledger = ledgerWith({ debtPayment: 900, cards: [
-    { name: "Hot", balance: 200, apr: 30, minimumPayment: 25, dueDay: 28 },
-    { name: "Cool", balance: 3000, apr: 12, minimumPayment: 60, dueDay: 28 }
-  ] })
-  const calendar = buildCalendar(ledger, { from: new Date(new Date().getFullYear(), new Date().getMonth(), 1) }).replace(/\r\n /g, "")
-  const cool = calendar.split("BEGIN:VEVENT").find(event => event.includes("Pay Cool"))
-
-  assert.match(cool, /extra money left after your focus card/)
 })
 
 const todayWith = (bills = []) => {
