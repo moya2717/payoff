@@ -403,6 +403,7 @@ function renderField(field, record, fields, isLast, context = {}) {
           ${(value ?? []).map(photoInForm)}
           <label class="add-photo" aria-label="Add photos">📷<input type="file" accept="image/*" multiple data-add-photos hidden></label>
         </div>
+        <small>Backgrounds turn white by themselves. Tap Background to switch a photo back.</small>
       </div>
     `
   }
@@ -464,7 +465,13 @@ function renderField(field, record, fields, isLast, context = {}) {
 }
 
 export function photoInForm(id) {
-  return html`<div class="photo"><img data-photo="${id}" data-size="full" alt=""><button type="button" data-action="remove-photo" data-id="${id}" aria-label="Remove photo">×</button></div>`
+  return html`
+    <div class="photo">
+      <img data-photo="${id}" data-size="full" alt="">
+      <button type="button" class="remove" data-action="remove-photo" data-id="${id}" aria-label="Remove photo">×</button>
+      <button type="button" class="background" data-action="switch-background" data-id="${id}">Background</button>
+    </div>
+  `
 }
 
 // Turns the submitted form back into a record, or returns an error message.

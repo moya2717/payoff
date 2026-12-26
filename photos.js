@@ -3,6 +3,10 @@
 //
 // Every photo is redrawn smaller before it's kept, which also drops the time and
 // place a phone hides in its pictures. A small square goes in lists and on paper.
+//
+// A photo with a white background also keeps its original, so you can switch back.
+
+import { findClothes, SIDE } from "./cutout.js"
 
 const LONGEST_SIDE = 1200
 export const SQUARE = 160
@@ -12,6 +16,7 @@ const ROOM_TO_LEAVE = 50 * 1024 * 1024 // bytes the phone must still have free f
 export class Photos {
   #urls = new Map()
   #adding = Promise.resolve()
+  #switching = Promise.resolve()
 
   // One at a time, because a dozen full-size photos at once is more than a phone can hold.
   add(id, file) {
@@ -24,16 +29,44 @@ export class Photos {
     return added
   }
 
+  // White background on, or back to the photo as you took it. Also one at a time,
+  // but apart from adding, so new photos show up while older ones are worked on.
+  switchBackground(id) {
+    const switched = this.#switching.then(async () => {
+      await this.#adding
+      const photo = await this.find(id)
+      if (!photo) return
+      await this.#change(id, photo.original ? await putBack(photo) : await clearBackground(photo))
+    })
+    this.#switching = switched.catch(() => {})
+    return switched
+  }
+
+  // One step in the store, so a photo you removed meanwhile stays removed.
+  async #change(id, changes) {
+    await checkRoom()
+    await this.#store("readwrite", store => {
+      const request = store.get(id)
+      request.onsuccess = () => request.result && store.put({ ...request.result, ...changes })
+      return request
+    })
+    this.#forget(id)
+  }
+
   async find(id) { return this.#store("readonly", store => store.get(id)) }
 
   // Waits its turn, so a photo you cancel while it's being added goes away too.
   async destroy(id) {
     await this.#adding
+    this.#forget(id)
+    await this.#store("readwrite", store => store.delete(id))
+  }
+
+  #forget(id) {
     for (const size of ["full", "square"]) {
       URL.revokeObjectURL(this.#urls.get(`${size}:${id}`))
       this.#urls.delete(`${size}:${id}`)
     }
-    await this.#store("readwrite", store => store.delete(id))
   }
 
   // Views render <img data-photo="id">; this fills in the picture. A photo that
@@ -126,13 +159,41 @@ async function shrink(file) {
   return { full, square }
 }
 
+async function clearBackground({ full: original }) {
+  const bitmap = await createImageBitmap(original)
+  const { width, height } = bitmap
+
+  const small = paper(SIDE, SIDE)
+  small.drawImage(bitmap, 0, 0, SIDE, SIDE)
+  const pixels = small.getImageData(0, 0, SIDE, SIDE)
+  const mask = await findClothes(pixels.data)
+  mask.forEach((sure, i) => { pixels.data[i * 4 + 3] = sure })
+  small.putImageData(pixels, 0, 0)
+
+  const clothes = paper(width, height)
+  clothes.imageSmoothingQuality = "high"
+  clothes.drawImage(small.canvas, 0, 0, width, height)
+  clothes.globalCompositeOperation = "source-in" // the photo, only where the clothes are
+  clothes.drawImage(bitmap, 0, 0)
+  bitmap.close()
+
+  return { ...await shrink(clothes.canvas), original }
+}
+
+async function putBack({ original }) {
+  return { full: original, square: (await shrink(original)).square, original: null }
+}
+
+function paper(width, height) {
+  return Object.assign(document.createElement("canvas"), { width, height }).getContext("2d")
+}
+
 function draw(bitmap, from, width, height) {
-  const canvas = Object.assign(document.createElement("canvas"), { width, height })
-  const context = canvas.getContext("2d")
+  const context = paper(width, height)
   context.fillStyle = "#ffffff" // a see-through picture would turn black as a JPEG
   context.fillRect(0, 0, width, height)
   context.drawImage(bitmap, ...from, 0, 0, width, height)
-  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("That photo couldn't be read.")), "image/jpeg", 0.8))
+  return new Promise((resolve, reject) => context.canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("That photo couldn't be read.")), "image/jpeg", 0.8))
 }
 
 async function toBase64(blob) {

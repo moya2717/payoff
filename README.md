@@ -61,7 +61,8 @@ Settings, backups, and reports are behind the gear.
   another, and mark each one sold. The money joins your plan for the focus card;
   tap ○ once you've paid it, and see how many days closer it got you. Print or
   share the list: what's in stock, with room to write in each sale, and what's sold.
-  Add photos to any item. They stay on your phone, shrunk, with a backup file of
+  Add photos to any item, and the background turns white by itself; tap Background
+  to switch a photo back. They stay on your phone, shrunk, with a backup file of
   their own (Settings). Sell a pile as one: say how many pieces it is, or bundle
   items already on the list, and take the bundle apart if it doesn't sell.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
@@ -180,6 +181,10 @@ one-person framework"):
   - `upkeep.js`: maintenance totals for the things you own.
   - `closet_list.js`: the closet, ready to print.
   - `photos.js`: closet photos, in a store of their own so they can never crowd out your money.
+  - `cutout.js`: finds the clothes in a photo, on the phone. It's the one place we
+    didn't write it all ourselves: it runs [U²-Net](https://github.com/xuebinqin/U-2-Net)
+    with [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.17.3, both kept
+    here as plain files and loaded only once you add a photo.
 - **Views are just functions** that turn the ledger into HTML (`today.js`, `plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `closet.js`, `more.js`, `trophies.js`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
@@ -200,7 +205,8 @@ ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
 money_weather.js, odds_engine.js,
 calendar.js, upkeep.js, pdf_document.js,
-expense_report.js, closet_list.js, photos.js
+expense_report.js, closet_list.js, photos.js,
+cutout.js, cutout_worker.js
                         the business logic (models, all tested)
 today.js, plan.js, paychecks.js,
 cards.js, budget.js, maintenance.js,
@@ -213,6 +219,8 @@ forms.js                add/edit forms, built from field lists
 helpers.js              formatting, typed dates, and safe HTML
 *.test.js               tests: npm test
 service-worker.js       offline support
+u2netp.onnx, ort*       the network that finds the clothes, and what runs it
+                        (terms in cutout-licenses.txt)
 manifest.webmanifest    Home Screen app settings
 ```
 

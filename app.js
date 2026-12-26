@@ -133,6 +133,10 @@ const actions = {
   },
 
   "remove-photo": ({ id }, { form }) => takeOff(id, form),
+  "switch-background"({ id }, { form }) {
+    form.querySelector(".error")?.remove()
+    switchBackground(id)
+  },
 
   async "export-closet"() {
     const covers = [...ledger.inStock, ...ledger.sold].map(item => ledger.coverOf(item)).filter(Boolean)
@@ -319,7 +323,7 @@ dialog.addEventListener("change", event => {
     form.elements.photos.value = `${form.elements.photos.value} ${id}`.trim()
     keptPhotos.add(id)
     button.insertAdjacentHTML("beforebegin", photoInForm(id))
-    photos.add(id, file).catch(error => {
+    photos.add(id, file).then(() => switchBackground(id), error => {
       takeOff(id, form)
       ledger.forgetPhoto(id)
       const message = `Photo not saved. ${error.message}`
@@ -330,6 +334,26 @@ dialog.addEventListener("change", event => {
   photos.show(form)
   event.target.value = ""
 })
+
+// The photo stays usable while its background is worked on, even after you save the
+// item. If it can't be done, you keep the photo as you took it.
+const switching = new Set()
+async function switchBackground(id) {
+  if (switching.has(id)) return
+  switching.add(id)
+  const tile = () => dialog.querySelector(`.photo:has([data-id="${id}"])`)
+  tile()?.setAttribute("aria-busy", "true")
+  try {
+    await photos.switchBackground(id)
+    photos.show(main)
+    photos.show(dialog)
+  } catch {
+    const message = "Couldn't clear that background, so your photo stays as you took it. Tap Background to try again. The first time needs internet."
+    if (tile()) showError(tile().closest("form"), message)
+  }
+  switching.delete(id)
+  tile()?.removeAttribute("aria-busy")
+}
 
 function takeOff(id, form) {
   const input = form.elements.photos
