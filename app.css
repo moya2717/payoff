@@ -615,3 +615,7 @@ form[data-kind="sale"] header h2 { text-transform: none; }
 .picks span { flex: 1; }
 .picks small { margin: 0; }
 input[type="checkbox"] { flex: none; width: 22px; height: 22px; accent-color: var(--solid); }
+
+/* Races and competitions */
+
+.row small + .meter { margin: 6px 0 4px; }

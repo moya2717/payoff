@@ -105,6 +105,12 @@ const actions = {
     if (month === ledger.recapReady?.month) ledger.update({ recapSeen: month })
   },
 
+  // What a race really cost goes in the expense log, paid from what you set aside.
+  "race-cost"({ id }) {
+    const { race, cost, spent, saved } = ledger.raceFund(id)
+    openForm("upkeep", null, { raceId: id, type: "race", name: race.name, date: today(), amount: Math.max(0, cost - spent), paidFrom: saved > 0 ? "savings" : "" })
+  },
+
   // Closet for cash: bundles, what sold, and whether the money has gone to a card.
   sell({ id }) {
     const item = ledger.find("closet", id)
@@ -230,7 +236,8 @@ const actions = {
     const count = kind === "assets" ? ledger.upkeepFor(id).length : 0
     const sent = kind === "closet" && paidTo(ledger, record)
     const inside = kind === "closet" && !record.soldOn && ledger.contents(record).length
-    if (!confirm(inside ? `Take "${record.name}" apart? Its ${inside} items go back on the list, each on its own.` : `Delete "${record.name}"${count ? ` and its ${count} maintenance ${count === 1 ? "entry" : "entries"}` : ""}?${sent ? ` The payment stays: ${sent}.` : ""}`)) return
+    const held = kind === "races" && ledger.raceFund(id).held
+    if (!confirm(inside ? `Take "${record.name}" apart? Its ${inside} items go back on the list, each on its own.` : `Delete "${record.name}"${count ? ` and its ${count} maintenance ${count === 1 ? "entry" : "entries"}` : ""}?${sent ? ` The payment stays: ${sent}.` : ""}${held ? ` The ${money(held)} you set aside stays in savings.` : ""}`)) return
     ledger.destroy(kind, id)
     dialog.close()
   },
