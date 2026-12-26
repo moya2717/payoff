@@ -170,10 +170,10 @@ function windfallsSection(ledger) {
             <span class="amount">${money(item.amount)}</span>
           </li>
         `)}
-        ${windfalls.length + paychecks.length === 0 ? html`<li class="row muted">Tax refunds, bonuses, gifts, sold stuff…</li>` : ""}
+        ${windfalls.length + paychecks.length === 0 ? html`<li class="row muted">Tax refunds, bonuses, gifts…</li>` : ""}
       </ul>
       <button class="secondary wide" data-action="new" data-kind="windfalls">Add windfall</button>
-      <p class="note">Every windfall goes straight to your focus card in the month it arrives.</p>
+      <p class="note">Every windfall goes straight to your focus card in the month it arrives. Closet sales are added for you, so don't list them here too.</p>
     </section>
   `
 }

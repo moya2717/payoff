@@ -62,7 +62,7 @@ export class MoneyWeather {
   // A missed payment can sit on two checks at once, this month's and last month's.
   // It's still one payment.
   #movesAhead() {
-    const moves = this.checks.flatMap(check => this.#movesFrom(check)).filter(({ on }) => on <= this.lastDay)
+    const moves = [...this.#closetMoney(), ...this.checks.flatMap(check => this.#movesFrom(check))].filter(({ on }) => on <= this.lastDay)
     return moves.filter((move, i) => i === moves.findIndex(({ key }) => key === move.key))
   }
 
@@ -75,6 +75,14 @@ export class MoneyWeather {
       .map(step => ({ key: step.key, type: step.type, name: step.name, card: this.ledger.find("cards", step.refId)?.name, on: notYet(step.item?.due ?? check.payday), amount: -step.owed }))
 
     return this.#stillToLand(check) ? [paycheck, ...steps] : steps
+  }
+
+  // Closet sales sitting in checking are on their way to a card.
+  #closetMoney() {
+    const amount = this.ledger.safeToSpend(this.today)?.fromCloset
+    if (!amount) return []
+    const card = this.ledger.saleCard.name
+    return [{ key: "closet", type: "extra", name: `Closet sales to ${card}`, card, on: this.today, amount: -amount }]
   }
 
   // A balance you typed in after payday already has that paycheck in it.

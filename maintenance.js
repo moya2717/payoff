@@ -3,6 +3,7 @@
 // thing to see its timeline, and export any of it as a PDF.
 
 import { html, money, fullDate } from "./helpers.js"
+import { closetRow } from "./closet.js"
 import { parseDate } from "./pay_schedule.js"
 import { CATEGORIES, ENTRY_TYPES, repeats, recurringSummary } from "./upkeep.js"
 import { stackedMonths, countMonths, rankedBars } from "./charts.js"
@@ -14,7 +15,7 @@ export function renderMaintenance(ledger, view = {}) {
 
 function renderAssets(ledger, category) {
   const all = ledger.all("assets")
-  if (all.length === 0) return emptyState()
+  if (all.length === 0) return html`${closetRow(ledger)}${emptyState()}`
 
   const present = Object.keys(CATEGORIES).filter(key => all.some(asset => asset.category === key))
   if (category && !present.includes(category)) category = null
@@ -25,6 +26,8 @@ function renderAssets(ledger, category) {
   const label = category ? CATEGORIES[category].name : "Maintenance & more"
 
   return html`
+    ${closetRow(ledger)}
+
     ${present.length > 1 ? html`
       <section class="filters" role="tablist" aria-label="Category">
         <button role="tab" aria-selected="${!category}" data-action="category" data-category="">All</button>

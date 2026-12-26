@@ -593,3 +593,9 @@ form[data-kind="odds"] .fields { grid-template-columns: 1fr 1fr; align-items: st
 .odds .meter span { background: var(--muted); }
 .odds .best { font-weight: 600; }
 .odds .best .meter span { background: var(--accent); }
+
+/* Closet for cash */
+
+.sell { flex: none; padding: 7px 16px; border: none; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 15px; font-weight: 600; }
+.added { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 15px; }
+form[data-kind="sale"] header h2 { text-transform: none; }

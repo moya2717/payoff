@@ -1,4 +1,5 @@
-// One <dialog>, eight kinds of records, plus checking off a payment, the monthly check-in, trying out a lower rate, and running your odds. Each kind is described by its fields;
+// One <dialog>, nine kinds of records, plus checking off a payment, marking something
+// sold, the monthly check-in, trying out a lower rate, and running your odds. Each kind is described by its fields;
 // the form is built from that description, so adding a field is one line.
 //
 // Everything is typed on the number pad or tapped. No wheels, no pickers:
@@ -19,6 +20,11 @@ const DATES = {
   date: { placeholder: "MM/DD/YYYY", show: showDate, parse: parseTypedDate, example: "09/01/2027" },
   month: { placeholder: "MM/YYYY", show: showMonth, parse: parseTypedMonth, example: "03/2027" }
 }
+
+const closetItem = [
+  { name: "name", label: "Item", type: "text", placeholder: "Denim jacket, size M…", required: true },
+  { name: "asking", label: "Asking price", ...money, hint: "Optional. You can fill it in later." }
+]
 
 export const FORMS = {
   incomes: {
@@ -98,6 +104,19 @@ export const FORMS = {
     ]
   },
 
+  // You add a pile of clothes at once, so this form stays open for the next one.
+  closet: { noun: "item", another: true, fields: closetItem },
+
+  sale: {
+    noun: "sale",
+    fields: [
+      { name: "soldFor", label: "Sold for", ...money, required: true, hint: "What you ended up with, after any fees or shipping." },
+      { name: "soldOn", label: "Date", type: "date", required: true },
+      { name: "kept", label: "Where the money goes", type: "choice", options: { "": "A credit card", yes: "I kept it" } },
+      ...closetItem
+    ]
+  },
+
   // Checking something off on the Paychecks tab, with the real amount and date.
   payment: {
     noun: "payment",
@@ -161,7 +180,7 @@ export const FORMS = {
 
 // context carries choices that depend on your data, like which cards you have.
 export function renderForm(kind, record = {}, context = {}) {
-  const { noun, fields } = FORMS[kind]
+  const { noun, fields, another } = FORMS[kind]
   const editing = Boolean(record.id)
 
   return html`
@@ -169,7 +188,7 @@ export function renderForm(kind, record = {}, context = {}) {
       <header>
         <button type="button" class="link" data-action="close-dialog">Cancel</button>
         <h2>${editing ? "Edit" : "New"} ${noun}</h2>
-        <button type="submit" class="link strong">Save</button>
+        <button type="submit" class="link strong">${another && !editing ? "Add" : "Save"}</button>
       </header>
 
       <input type="hidden" name="id" value="${record.id ?? ""}">
@@ -179,6 +198,33 @@ export function renderForm(kind, record = {}, context = {}) {
       </div>
 
       ${editing ? html`<button type="button" class="danger wide" data-action="destroy" data-kind="${kind}" data-id="${record.id}">Delete ${noun}</button>` : ""}
+    </form>
+  `
+}
+
+// Marking something sold, or changing a sale. paidTo names the card it went to, if it has.
+export function renderSaleForm(item, { paidTo, today }) {
+  const { fields } = FORMS.sale
+  const record = item.soldOn ? item : { ...item, soldFor: item.asking, soldOn: today }
+
+  return html`
+    <form method="dialog" data-kind="sale" novalidate>
+      <header>
+        <button type="button" class="link" data-action="close-dialog">Cancel</button>
+        <h2>${item.name}</h2>
+        <button type="submit" class="link strong">${item.soldOn ? "Save" : "Sold"}</button>
+      </header>
+
+      <input type="hidden" name="id" value="${item.id}">
+
+      <div class="fields">
+        ${fields.map((field, i) => renderField(field, record, fields, i === fields.length - 1))}
+      </div>
+
+      ${paidTo ? html`<p class="note">${paidTo}. If that changed, untick this sale and tick it again.</p>` : ""}
+      ${item.soldOn ? html`
+        <button type="button" class="secondary wide" data-action="restock" data-id="${item.id}">Not sold, put it back in stock</button>
+        <button type="button" class="danger wide" data-action="destroy" data-kind="closet" data-id="${item.id}">Delete item</button>` : ""}
     </form>
   `
 }

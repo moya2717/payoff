@@ -77,6 +77,18 @@ test("it agrees with safe to spend on the eve of payday", () => {
   assert.equal(balanceOn(new MoneyWeather(ledger), 14), amount + check.reserve - 24 * 10)
 })
 
+test("closet money on its way to a card isn't counted as yours", () => {
+  const cards = [{ id: "visa", name: "Visa", balance: 5000, apr: 25, minimumPayment: 90, dueDay: 28 }]
+  const closet = [{ id: "coat", name: "Coat", price: 80, soldFor: 80, soldOn: "2027-01-02", kept: "" }]
+  const ledger = household({ checking: 2600, cards, closet })
+  const { amount, fromCloset, check } = ledger.safeToSpend()
+  const weather = new MoneyWeather(ledger)
+
+  assert.equal(fromCloset, 80)
+  assert.equal(weather.days[0].moves[0].name, "Closet sales to Visa")
+  assert.equal(balanceOn(weather, 14), Math.round((amount + check.reserve - 24 * 10) * 100) / 100)
+})
+
 test("a paycheck that landed but isn't ticked off still counts, once", () => {
   const ledger = household({ checking: 300 }, new Date(2026, 11, 30, 12)) // checked in before payday
   mock.timers.setTime(NOW.getTime())
