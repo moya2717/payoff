@@ -32,7 +32,8 @@ const EMPTY = {
   checkIns: 0,
   badges: {},
   history: {},
-  recapSeen: null
+  recapSeen: null,
+  setbacks: {} // your own numbers for the odds engine; blank means its guess
 }
 
 const CARD_PAYMENTS = ["card", "extra", "pastdue"]
@@ -711,6 +712,7 @@ function upgrade({ pay, ...data }) {
   upgraded.badges = { ...data.badges }
   upgraded.assets = upgraded.assets.map(asset => asset.category ? asset : { ...asset, category: guessCategory(asset.name) })
   upgraded.history = { ...data.history }
+  upgraded.setbacks = { ...data.setbacks }
   upgraded.cards = upgraded.cards.map(card => card.lastPaymentOn ? { ...card, lastPaymentMinimum: card.lastPaymentMinimum ?? minimumCentsFor(card) / 100 } : card)
   if (!data.incomes && pay && (Number(pay.paycheck) > 0 || pay.payday || pay.firstDay)) {
     upgraded.incomes = [{ ...pay, name: "My paycheck", id: crypto.randomUUID() }]

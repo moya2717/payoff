@@ -4,6 +4,8 @@ import { STRATEGIES, minimumCentsFor } from "./payoff_plan.js"
 import { html, money, percent, monthYear, shortDate, duration, ordinal } from "./helpers.js"
 import { lateAdvice } from "./cards.js"
 import { bossPanel, winsLine, recapBanner } from "./trophies.js"
+import { stormAlert } from "./weather.js"
+import { oddsPanel } from "./odds.js"
 
 export function renderPlan(ledger) {
   if (ledger.debtTotal <= 0) return emptyState(ledger)
@@ -16,6 +18,7 @@ export function renderPlan(ledger) {
     ${recapBanner(ledger)}
     ${hero(plan, ledger)}
     ${alerts(plan, ledger)}
+    ${oddsPanel(plan)}
     ${bossPanel(plan)}
     ${strategyPicker(plan, alternative)}
     ${thisMonth(plan, ledger)}
@@ -96,6 +99,8 @@ function alerts(plan, ledger) {
     const when = days => days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`
     messages.push(html`<div class="alert"><strong>Coming due:</strong> ${soon.map(({ card, status }, i) => html`${i ? ", " : ""}${card.name} ${money(status.amount)} ${when(status.daysLeft)}`)}. Check it off on the Paychecks tab once it's paid.</div>`)
   }
+
+  messages.push(stormAlert(ledger))
 
   const days = ledger.daysSinceCheckIn()
   if (days === null || days > 35) {

@@ -565,3 +565,31 @@ dialog form[data-kind="payment"] header h2 { text-transform: none; }
 .bar-track { height: 10px; }
 .bar { display: block; height: 100%; border-radius: 0 4px 4px 0; }
 .bar-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Money weather */
+
+.weather p { margin: 4px 0 0; font-size: 15px; }
+.weather .headline { margin: 0; font-size: 20px; font-weight: 700; }
+.weather .chart-detail, .weather .note { margin: 8px 0 0; font-size: 13px; }
+.sky { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 12px -8px 0; }
+.sky button { min-width: 0; padding: 6px 0; border: none; border-radius: 8px; background: var(--background); color: var(--text); }
+.sky button:active { opacity: 0.6; }
+.sky small { font-size: 10px; white-space: nowrap; }
+.sky span { display: block; font-size: 20px; line-height: 1.4; }
+.sky strong { display: block; min-height: 1.35em; font-size: min(12px, 3.1vw); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sky .rain { background: var(--warn-soft); }
+.sky .storm { background: var(--bad-soft); }
+.sky .payday small { color: var(--accent); font-weight: 700; }
+
+/* The odds engine */
+
+form[data-kind="odds"] header h2 { text-transform: none; }
+form[data-kind="odds"] h3 { margin-top: 24px; }
+form[data-kind="odds"] .fields { grid-template-columns: 1fr 1fr; align-items: start; }
+.odds { display: grid; gap: 12px; margin: 16px 0; padding: 0; list-style: none; }
+.odds li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 15px; }
+.odds li strong { font-variant-numeric: tabular-nums; }
+.odds .meter { grid-column: 1 / -1; margin: 0; }
+.odds .meter span { background: var(--muted); }
+.odds .best { font-weight: 600; }
+.odds .best .meter span { background: var(--accent); }

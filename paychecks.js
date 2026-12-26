@@ -4,6 +4,7 @@
 
 import { addMonths, firstOfMonth, startOfDay, addDays, parseDate } from "./pay_schedule.js"
 import { html, money, shortDate, weekdayDate } from "./helpers.js"
+import { weatherPanel } from "./weather.js"
 
 export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   const payroll = ledger.payroll
@@ -17,6 +18,8 @@ export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
 
   return html`
     ${accounts(ledger)}
+
+    ${weatherPanel(ledger)}
 
     <section class="month-nav">
       <button class="link" data-action="month" data-step="-1" aria-label="Previous month" ${monthOffset <= -1 ? html`disabled` : ""}>‹</button>

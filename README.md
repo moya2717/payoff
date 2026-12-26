@@ -47,6 +47,14 @@ Your data never leaves your phone.
   focus card the month they arrive.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
+- **Money weather** (Paychecks tab): the next two weeks of your checking account, a
+  tile a day. Sun means you're fine, rain means under $100 is left, and a storm
+  means you'd run out before payday. It says which bills cause it and what would
+  clear it, and the Plan tab warns you when one is coming.
+- **What are my real odds?** (Plan tab): plays your future 1,000 times with
+  surprise bills and bad months thrown in, and tells you how often you're still
+  debt-free on time, when you more likely will be, and which change helps most.
+  The setbacks are guesses you can change (or come from your own repair log).
 - **Would a lower rate help?** (Cards tab): type in a balance transfer offer, or a
   lower APR on a card you keep, and get a yes, a no, or "too close to call". It
   counts the fee, what's left when the promo ends, and the rate after that, picks
@@ -147,6 +155,8 @@ one-person framework"):
   - `report_parts.js`: the shared look of both PDFs.
   - `pay_schedule.js`: every payday, and which months get extra checks.
   - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
+  - `money_weather.js`: checking, day by day, for the next two weeks.
+  - `odds_engine.js`: the payoff plan, played 1,000 times with setbacks.
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
 - **Views are just functions** that turn the ledger into HTML (`plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `more.js`, `trophies.js`). On
@@ -167,12 +177,14 @@ index.html, app.css     the page shell, tab bar, and iOS-style look
 app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
+money_weather.js, odds_engine.js,
 calendar.js, upkeep.js, pdf_document.js,
 expense_report.js
                         the business logic (models, all tested)
 plan.js, paychecks.js, cards.js, budget.js,
 maintenance.js, more.js one render function per screen (views)
 lower_rate.js           the answer to "would a lower rate help?"
+weather.js, odds.js     money weather and the odds engine, on screen
 trophies.js             bosses, trophy shelf, and the monthly recap
 charts.js               small SVG charts
 forms.js                add/edit forms, built from field lists
@@ -196,5 +208,16 @@ A lower-rate check runs the plan twice, with the same money every month, and
 compares interest plus the fee. Savings of less than $25, or less than a month of
 the interest the offer would save, are too close to call: a transfer can easily
 take that long to go through.
+
+Money weather follows the Paychecks checklist, so it can never disagree with it:
+bills leave on their due dates, savings and extra card payments leave on payday,
+and everyday spending goes out evenly from tomorrow on.
+
+The odds engine runs the same payoff plan with setbacks added. Every month there's
+a 1 in 6 chance of a surprise bill, and a 1 in 6 chance of a bad month, until you
+type in your own numbers. Each costs anywhere from half to one and a half times
+its usual size. Savings pay first, and the rest goes on the card you're focusing
+on. The random numbers start from the same seed every time, so the odds only move
+when your numbers do. With 1,000 tries they're usually good to 3 points, now and then 5.
 
 This is a planning tool, not financial advice.
