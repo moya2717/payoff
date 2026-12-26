@@ -7,7 +7,7 @@
 //   1. Pay every card its minimum (the bank requires it).
 //   2. Pour every remaining dollar into the top-priority card, then the next.
 //   3. Let interest accrue on whatever is left.
-//   4. Add any new charges you're still putting on the cards.
+//   4. Add any new charges you're still putting on the cards, and any surprises.
 //
 // Windfalls (a tax refund, a third paycheck) land in the month they arrive and
 // go straight into step 2.
@@ -36,8 +36,9 @@ export class PayoffPlan {
   // paidNow is what you've already paid toward cards this month, and minimumsLeft
   // is what's still due on the minimums you've started ({ cardId: dollars }, 0
   // when paid). Balances already reflect it, so the first month only plans the rest.
+  // surprises is what lands on a card without warning, month by month in dollars.
   constructor(options) {
-    const { cards, monthlyPayment, strategy = "avalanche", startOn = new Date(), rollover = true, extras = [], charges = true, paidNow = 0, minimumsLeft = {}, pastDue = {} } = options
+    const { cards, monthlyPayment, strategy = "avalanche", startOn = new Date(), rollover = true, extras = [], charges = true, paidNow = 0, minimumsLeft = {}, pastDue = {}, surprises = [] } = options
     this.options = options
     // A card whose whole balance moved elsewhere stays: you might still be charging on it.
     this.cards = cards.filter(card => toCents(card.balance) > 0 || card.movedOut)
@@ -45,6 +46,7 @@ export class PayoffPlan {
     this.startOn = firstOfMonth(startOn)
     this.rollover = rollover
     this.charges = charges
+    this.surprises = surprises
     this.extras = extrasByMonth(extras, this.startOn)
 
     // A fixed amount, or a function of the month (when it follows your paychecks).
@@ -126,6 +128,8 @@ export class PayoffPlan {
     return Math.max(Math.max(this.requestedCents, this.minimumsTotal + this.pastDueTotal) + windfalls - this.paidNowCents, this.minimumsDueNow)
   }
 
+  #firstInLine(accounts) { return accounts.filter(a => a.cents > 0).sort(STRATEGIES[this.strategy].compare)[0] }
+
   #minimumDueNow(card) { return this.minimumsLeft.get(card.id) ?? minimumCentsFor(card) }
 
   #simulate() {
@@ -202,6 +206,7 @@ export class PayoffPlan {
       if (accounts.every(a => a.cents === 0)) break
 
       if (this.charges) accounts.forEach(a => { a.cents += toCents(a.card.monthlyCharges) })
+      if (this.surprises[index]) this.#firstInLine(accounts).cents += toCents(this.surprises[index])
     }
   }
 }

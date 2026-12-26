@@ -1,19 +1,26 @@
 // The home screen: what do I do today? Anything urgent comes first, then your
-// debt-free date, what's safe to spend, and what this paycheck still has to pay.
+// debt-free date, the money weather (a storm counts as urgent), what's safe to
+// spend, and what this paycheck still has to pay.
 
 import { html, money, monthYear, shortDate, weekdayDate, duration } from "./helpers.js"
 import { emptyState, thisMonth } from "./plan.js"
 import { renderCheck, paydaysNeeded, howToCheckOff } from "./paychecks.js"
+import { MoneyWeather } from "./money_weather.js"
+import { weatherPanel } from "./weather.js"
 import { lateAdvice } from "./cards.js"
 import { winsLine, recapBanner } from "./trophies.js"
 
 export function renderToday(ledger) {
   const plan = ledger.debtTotal > 0 ? ledger.plan() : null
+  const weather = new MoneyWeather(ledger)
+  const forecast = weatherPanel(weather)
 
   return html`
     ${plan ? todaysAlerts(plan, ledger) : ""}
+    ${weather.storm ? forecast : ""}
     ${recapBanner(ledger)}
     ${plan ? hero(plan, ledger) : emptyState(ledger)}
+    ${weather.storm ? "" : forecast}
     ${ledger.payroll.isDated ? html`
       ${safeToSpend(ledger)}
       ${thisPaycheck(ledger)}

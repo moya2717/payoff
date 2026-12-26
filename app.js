@@ -12,8 +12,10 @@ import { renderBudget, renderSavingsWhatIf } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
 import { renderCloset, paidTo } from "./closet.js"
-import { FORMS, renderForm, readForm, renderPaymentForm, renderSaleForm, renderCheckIn, readCheckIn, renderOfferForm } from "./forms.js"
+import { FORMS, renderForm, readForm, renderPaymentForm, renderSaleForm, renderCheckIn, readCheckIn, renderOfferForm, renderOddsForm } from "./forms.js"
 import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
+import { renderOdds, playingFutures } from "./odds.js"
+import { guessSetbacks } from "./odds_engine.js"
 import { html, parseNumber, typeDate, money } from "./helpers.js"
 import { renderRecap } from "./trophies.js"
 import { buildExpenseReport } from "./expense_report.js"
@@ -139,6 +141,12 @@ const actions = {
     dialog.showModal()
   },
 
+  odds() {
+    dialog.innerHTML = renderOddsForm(playingFutures, { typed: ledger.data.setbacks, guesses: guessSetbacks(ledger) })
+    dialog.showModal()
+    answerOdds()
+  },
+
   strategy: ({ strategy }) => ledger.update({ strategy }),
 
   // A tap-button choice in a form; shows the fields that go with it.
@@ -249,6 +257,7 @@ dialog.addEventListener("submit", event => {
   const form = event.target
   const { kind } = form.dataset
   if (kind === "offer") return showAnswer(form)
+  if (kind === "odds") return runAgain(form)
 
   const { record, error, ...checkIn } = kind === "checkin" ? readCheckIn(form) : readForm(form)
 
@@ -316,6 +325,25 @@ function showAnswer(form) {
   answerOffer(form, error => html`<p class="error">${error}</p>`)
   document.activeElement.blur()
   form.querySelector("[data-offer-result]").scrollIntoView({ behavior: "smooth", block: "start" })
+}
+
+// A thousand futures take a moment, so the sheet opens (or scrolls up) first.
+function answerOdds() {
+  const result = dialog.querySelector("[data-odds-result]")
+  result.innerHTML = playingFutures
+  setTimeout(() => { result.innerHTML = renderOdds(ledger) }, 50)
+}
+
+// Keeps the setbacks you typed, then plays it all again with them.
+function runAgain(form) {
+  const { record, error } = readForm(form)
+  document.activeElement.blur()
+  dialog.scrollTo({ top: 0, behavior: "smooth" })
+  if (error) return form.querySelector("[data-odds-result]").innerHTML = html`<p class="error">${error}</p>`
+
+  const { id, ...setbacks } = record
+  ledger.update({ setbacks })
+  answerOdds()
 }
 
 // Dates are typed as digits; slashes appear as you go.

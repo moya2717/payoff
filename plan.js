@@ -4,6 +4,7 @@
 import { STRATEGIES, minimumCentsFor } from "./payoff_plan.js"
 import { html, money, percent, monthYear, duration, ordinal } from "./helpers.js"
 import { bossPanel } from "./trophies.js"
+import { oddsPanel } from "./odds.js"
 
 export function renderPlan(ledger) {
   if (ledger.debtTotal <= 0) return emptyState(ledger)
@@ -14,6 +15,7 @@ export function renderPlan(ledger) {
 
   return html`
     ${planAlerts(plan, ledger)}
+    ${oddsPanel(plan)}
     ${strategyPicker(plan, alternative)}
     ${bossPanel(plan)}
     ${payoffOrder(plan)}

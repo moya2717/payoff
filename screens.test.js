@@ -45,20 +45,33 @@ test("a reminder doesn't call a payment the minimum when it's more", () => {
   assert.match(cool, /extra money left after your focus card/)
 })
 
-test("today says what to do in one place: warnings, the date, what's safe to spend, then this paycheck", () => {
+const todayWith = (bills = []) => {
   mock.timers.enable({ apis: ["Date"], now: new Date("2027-02-10T12:00:00") })
-  const ledger = ledgerWith({
-    cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90, dueDay: 5, lastPaymentAmount: 90, lastPaymentOn: "2027-01-04" }],
-    incomes: [{ id: "i", name: "Job", frequency: "biweekly", paycheck: 1500, payday: "2027-02-05" }],
-    accounts: { checking: 900, savings: null }
-  })
-  const order = ["payment was missed", "Debt-free by", "Safe to spend", "This paycheck", "Visa past due"]
-  const today = String(renderToday(ledger))
-  mock.timers.reset()
-  const places = order.map(text => today.indexOf(text))
+  try {
+    return String(renderToday(ledgerWith({
+      cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90, dueDay: 5, lastPaymentAmount: 90, lastPaymentOn: "2027-01-04" }],
+      incomes: [{ id: "i", name: "Job", frequency: "biweekly", paycheck: 1500, payday: "2027-02-05" }],
+      accounts: { checking: 1000, savings: null },
+      bills
+    })))
+  } finally { mock.timers.reset() }
+}
 
-  assert.ok(places.every(place => place >= 0), `missing one of ${order}`)
+const assertInOrder = (page, texts) => {
+  const places = texts.map(text => page.indexOf(text))
+  assert.ok(places.every(place => place >= 0), `missing one of ${texts}`)
   assert.deepEqual(places, [...places].sort((a, b) => a - b))
+}
+
+test("today says what to do in one place: warnings, the date, the weather, what's safe to spend, then this paycheck", () => {
+  assertInOrder(todayWith(), ["payment was missed", "Debt-free by", "Money weather", "Safe to spend", "This paycheck", "Pay this first"])
+})
+
+test("a storm moves the weather above the date, and shows it once", () => {
+  const today = todayWith([{ id: "r", name: "Rent", amount: 3000, dueDay: 12 }])
+
+  assertInOrder(today, ["payment was missed", "Checking runs out", "Debt-free by", "Safe to spend"])
+  assert.equal(today.split("Money weather").length, 2)
 })
 
 test("the monthly amounts show once: on Today until paydays are known, then on Plan", () => {

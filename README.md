@@ -9,9 +9,9 @@ Your data never leaves your phone.
 
 ## The five tabs
 
-- **Today**: what to do now. Warnings, your debt-free date, what's safe to spend,
-  and this paycheck's checklist. **All paychecks** opens every other month.
-- **Plan**: the strategy, your current boss, the payoff order, what each card gets
+- **Today**: what to do now. Warnings, your debt-free date, the money weather, what's
+  safe to spend, and this paycheck's checklist. **All paychecks** opens every other month.
+- **Plan**: your real odds, the strategy, your current boss, the payoff order, what each card gets
   this month, and the what-ifs.
 - **Cards**: balances, due dates, the monthly check-in, and your trophies.
 - **Budget**: savings, income, bills, spending, and windfalls.
@@ -63,6 +63,14 @@ Settings, backups, and reports are behind the gear.
   share the list: what's in stock, with room to write in each sale, and what's sold.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
+- **Money weather** (Today tab): the next two weeks of your checking account, a
+  tile a day. Sun means you're fine, rain means under $100 is left, and a storm
+  means you'd run out before payday. It says which bills cause it and what would
+  clear it, and a coming storm moves to the top of the screen.
+- **What are my real odds?** (Plan tab): plays your future 1,000 times with
+  surprise bills and bad months thrown in, and tells you how often you're still
+  debt-free on time, when you more likely will be, and which change helps most.
+  The setbacks are guesses you can change (or come from your own repair log).
 - **Would a lower rate help?** (Cards tab): type in a balance transfer offer, or a
   lower APR on a card you keep, and get a yes, a no, or "too close to call". It
   counts the fee, what's left when the promo ends, and the rate after that, picks
@@ -163,6 +171,8 @@ one-person framework"):
   - `report_parts.js`: the shared look of both PDFs.
   - `pay_schedule.js`: every payday, and which months get extra checks.
   - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
+  - `money_weather.js`: checking, day by day, for the next two weeks.
+  - `odds_engine.js`: the payoff plan, played 1,000 times with setbacks.
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
   - `closet_list.js`: the closet, ready to print.
@@ -184,6 +194,7 @@ index.html, app.css     the page shell, tab bar, and iOS-style look
 app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
+money_weather.js, odds_engine.js,
 calendar.js, upkeep.js, pdf_document.js,
 expense_report.js, closet_list.js
                         the business logic (models, all tested)
@@ -191,6 +202,7 @@ today.js, plan.js, paychecks.js,
 cards.js, budget.js, maintenance.js,
 closet.js, more.js      one render function per screen (views)
 lower_rate.js           the answer to "would a lower rate help?"
+weather.js, odds.js     money weather and the odds engine, on screen
 trophies.js             bosses, trophy shelf, and the monthly recap
 charts.js               small SVG charts
 forms.js                add/edit forms, built from field lists
@@ -218,5 +230,16 @@ A lower-rate check runs the plan twice, with the same money every month, and
 compares interest plus the fee. Savings of less than $25, or less than a month of
 the interest the offer would save, are too close to call: a transfer can easily
 take that long to go through.
+
+Money weather follows the paycheck checklist, so it can never disagree with it:
+bills leave on their due dates, savings and extra card payments leave on payday,
+and everyday spending goes out evenly from tomorrow on.
+
+The odds engine runs the same payoff plan with setbacks added. Every month there's
+a 1 in 6 chance of a surprise bill, and a 1 in 6 chance of a bad month, until you
+type in your own numbers. Each costs anywhere from half to one and a half times
+its usual size. Savings pay first, and the rest goes on the card you're focusing
+on. The random numbers start from the same seed every time, so the odds only move
+when your numbers do. With 1,000 tries they're usually good to 3 points, now and then 5.
 
 This is a planning tool, not financial advice.
