@@ -7,6 +7,18 @@ and when you'll be debt-free.
 
 Your data never leaves your phone.
 
+## The five tabs
+
+- **Today**: what to do now. Warnings, your debt-free date, what's safe to spend,
+  and this paycheck's checklist. **All paychecks** opens every other month.
+- **Plan**: the strategy, your current boss, the payoff order, what each card gets
+  this month, and the what-ifs.
+- **Cards**: balances, due dates, the monthly check-in, and your trophies.
+- **Budget**: savings, income, bills, spending, and windfalls.
+- **Stuff**: Closet for cash, and the maintenance log.
+
+Settings, backups, and reports are behind the gear.
+
 ## What it does
 
 - **Pay this month**: the exact amount for each card, in due-date order, and why.
@@ -30,7 +42,7 @@ Your data never leaves your phone.
 - **No double counting**: "Pay this month" shows only what's left once you've
   checked payments off.
 - **Monthly check-in**: one screen to type every card's statement balance plus
-  checking and savings. The Plan tab nudges you when it's been over a month.
+  checking and savings. Today nudges you when it's been over a month.
 - **Progress**: a "paid off so far" bar, and a 🎉 when a card hits $0.
 - **Boss fights**: every card is a boss to beat. Your focus card is the current boss; defeated cards go on the trophy shelf.
 - **Days closer**: each card payment you check off tells you how many days
@@ -45,6 +57,10 @@ Your data never leaves your phone.
   automatically pay down more.
 - **Windfalls**: tax refunds, bonuses, and extra paychecks go straight to the
   focus card the month they arrive.
+- **Closet for cash** (Stuff tab): list the clothes you're selling, one after
+  another, and mark each one sold. The money joins your plan for the focus card;
+  tap ○ once you've paid it, and see how many days closer it got you. Print or
+  share the list: what's in stock, with room to write in each sale, and what's sold.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
 - **Would a lower rate help?** (Cards tab): type in a balance transfer offer, or a
@@ -57,7 +73,7 @@ Your data never leaves your phone.
   for one month or every month, and warns you if your emergency fund is thin.
 - **Multiple incomes**: add a paycheck for each earner or job, each with its own
   schedule. Paydays merge into one household timeline.
-- **Maintenance log**: track what your car, home, hobbies, and health cost, by
+- **Maintenance log** (Stuff tab): track what your car, home, hobbies, and health cost, by
   category (Vehicles, Home, Hobbies, Health, Other). Each expense has a type
   (maintenance, repair, upgrade, gear, membership, session, injury, travel) and
   where it was paid from: a card, checking, savings, or cash. Expenses since your last
@@ -149,7 +165,8 @@ one-person framework"):
   - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
-- **Views are just functions** that turn the ledger into HTML (`plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `more.js`, `trophies.js`). On
+  - `closet_list.js`: the closet, ready to print.
+- **Views are just functions** that turn the ledger into HTML (`today.js`, `plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `closet.js`, `more.js`, `trophies.js`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
   button; forms are generated from a field list in `forms.js`, so adding a card
@@ -168,10 +185,11 @@ app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
 calendar.js, upkeep.js, pdf_document.js,
-expense_report.js
+expense_report.js, closet_list.js
                         the business logic (models, all tested)
-plan.js, paychecks.js, cards.js, budget.js,
-maintenance.js, more.js one render function per screen (views)
+today.js, plan.js, paychecks.js,
+cards.js, budget.js, maintenance.js,
+closet.js, more.js      one render function per screen (views)
 lower_rate.js           the answer to "would a lower rate help?"
 trophies.js             bosses, trophy shelf, and the monthly recap
 charts.js               small SVG charts
@@ -183,6 +201,10 @@ manifest.webmanifest    Home Screen app settings
 ```
 
 ## About the math
+
+A closet sale is extra money for the month until you tick it off, then it's a card
+payment. The plan reads it from the sale itself, so changing or undoing a sale can't
+count it twice. Checking doesn't change, unless you typed in a balance after the sale.
 
 Each month every card gets its minimum, then all remaining money goes to the
 focus card. When a card is paid off, its payment rolls to the next one. Interest

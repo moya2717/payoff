@@ -11,16 +11,18 @@ import { renderCards } from "./cards.js"
 import { renderBudget, renderSavingsWhatIf } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
-import { renderForm, readForm, renderPaymentForm, renderCheckIn, readCheckIn, renderOfferForm } from "./forms.js"
+import { renderCloset, paidTo } from "./closet.js"
+import { FORMS, renderForm, readForm, renderPaymentForm, renderSaleForm, renderCheckIn, readCheckIn, renderOfferForm } from "./forms.js"
 import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
 import { html, parseNumber, typeDate, money } from "./helpers.js"
 import { renderRecap } from "./trophies.js"
 import { buildExpenseReport } from "./expense_report.js"
 import { buildBudgetReport } from "./budget_report.js"
+import { buildClosetList } from "./closet_list.js"
 import { monthKey } from "./wins.js"
 import { isoDate } from "./pay_schedule.js"
 
-// Paychecks opens from Today rather than the tab bar, so Today stays lit.
+// A screen that opens from a tab, rather than the tab bar, keeps that tab lit.
 const TABS = {
   today: { title: "Today", render: renderToday },
   paychecks: { title: "Paychecks", render: renderPaychecks, under: "today" },
@@ -28,6 +30,7 @@ const TABS = {
   cards: { title: "Credit Cards", render: renderCards },
   budget: { title: "Budget", render: renderBudget },
   stuff: { title: "Stuff", render: renderMaintenance },
+  closet: { title: "Closet for Cash", render: renderCloset, under: "stuff" },
   more: { title: "Settings", render: renderMore }
 }
 
@@ -94,6 +97,36 @@ const actions = {
     dialog.innerHTML = renderRecap(ledger.recap(month), { isCurrent: month === monthKey(new Date()) })
     dialog.showModal()
     if (month === ledger.recapReady?.month) ledger.update({ recapSeen: month })
+  },
+
+  // Closet for cash: what sold, and whether the money has gone to a card.
+  sell({ id }) {
+    const item = ledger.find("closet", id)
+    dialog.innerHTML = renderSaleForm(item, { paidTo: paidTo(ledger, item), today: today() })
+    dialog.showModal()
+  },
+
+  "toggle-sent"({ id }) {
+    if (ledger.unsent(ledger.find("closet", id)) > 0) ledger.sendSale(id)
+    else ledger.unsendSale(id)
+  },
+
+  restock({ id }) {
+    const item = ledger.find("closet", id)
+    const sent = paidTo(ledger, item)
+    if (sent && !confirm(`Put "${item.name}" back in stock? This also takes back the payment: ${sent}.`)) return
+    ledger.restock(id)
+    dialog.close()
+  },
+
+  "export-closet"() {
+    share(new File([buildClosetList(ledger)], `payoff-closet-${today()}.pdf`, { type: "application/pdf" }))
+  },
+
+  // Done adding. Anything still typed in gets added too.
+  finish(_, { form }) {
+    if (form.elements.name.value.trim()) form.requestSubmit()
+    if (!form.querySelector(".error")) dialog.close()
   },
 
   "check-in"() {
@@ -166,8 +199,10 @@ const actions = {
   },
 
   destroy({ kind, id }) {
+    const record = ledger.find(kind, id)
     const count = kind === "assets" ? ledger.upkeepFor(id).length : 0
-    if (!confirm(`Delete "${ledger.find(kind, id).name}"${count ? ` and its ${count} maintenance ${count === 1 ? "entry" : "entries"}` : ""}?`)) return
+    const sent = kind === "closet" && paidTo(ledger, record)
+    if (!confirm(`Delete "${record.name}"${count ? ` and its ${count} maintenance ${count === 1 ? "entry" : "entries"}` : ""}?${sent ? ` The payment stays: ${sent}.` : ""}`)) return
     ledger.destroy(kind, id)
     dialog.close()
   },
@@ -226,9 +261,20 @@ dialog.addEventListener("submit", event => {
 
   if (kind === "payment") ledger.markDone({ ...record, refId: record.refId || null })
   else if (kind === "checkin") ledger.checkIn(checkIn)
+  else if (kind === "sale") ledger.save("closet", record)
   else ledger.save(kind, record)
+  if (FORMS[kind]?.another && !record.id) return nextOne(form, record)
   dialog.close()
 })
+
+// Clears the form for the next one and keeps the keyboard up.
+function nextOne(form, { name }) {
+  form.reset()
+  form.querySelectorAll(".error, .added").forEach(message => message.remove())
+  form.querySelector(".fields").insertAdjacentHTML("beforebegin", html`<p class="added" role="status">✓ Added ${name}. What's next?</p>`)
+  Object.assign(form.querySelector("header .link"), { textContent: "Done" }).dataset.action = "finish"
+  form.elements.name.focus()
+}
 
 main.addEventListener("change", event => {
   if (event.target.dataset.setting) saveSetting(event.target)

@@ -1,6 +1,6 @@
 // The Ledger is everything you've told the app: the household's incomes,
 // savings, bills, spending budget, windfalls, credit cards, and the maintenance log
-// for the things you own (assets and their upkeep). It also keeps your checking
+// for the things you own (assets and their upkeep), and the closet you're selling. It also keeps your checking
 // and savings balances and every payment you've checked off, so following the
 // plan keeps the numbers current. It saves itself to this device and nowhere else.
 //
@@ -12,7 +12,7 @@ import { PaycheckPlan } from "./paycheck_plan.js"
 import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
 import { paymentStatus, dueCovered, dueCoveredBy } from "./card_status.js"
 import { BADGES, newBadges, onTimeStreak, monthKey, nextMonth } from "./wins.js"
-import { round, isSet } from "./helpers.js"
+import { round, isSet, sum } from "./helpers.js"
 
 const EMPTY = {
   incomes: [],
@@ -25,6 +25,7 @@ const EMPTY = {
   cards: [],
   assets: [],
   upkeep: [],
+  closet: [],
   accounts: { checking: null, savings: null },
   payments: [],
   startDebt: null,
@@ -35,7 +36,7 @@ const EMPTY = {
   recapSeen: null
 }
 
-const CARD_PAYMENTS = ["card", "extra", "pastdue"]
+const CARD_PAYMENTS = ["card", "extra", "pastdue", "sale"]
 
 export class Ledger extends EventTarget {
   constructor(storage = globalThis.localStorage, key = "payoff.ledger") {
@@ -89,7 +90,7 @@ export class Ledger extends EventTarget {
   // charges: false answers "what if I stopped using the cards?"
   // adjust adds to card balances: "what if this payment hadn't happened?"
   plan(strategy = this.strategy, { extraMonthly = 0, extraNow = 0, charges = true, from = new Date(), adjust = {} } = {}) {
-    const extras = this.extraMoney(from).filter(item => !this.followsPaychecks || item.record)
+    const extras = this.extraMoney(from).filter(item => !this.followsPaychecks || !item.paycheck)
     if (extraNow > 0) extras.push({ on: firstOfMonth(from), amount: extraNow })
 
     return new PayoffPlan({
@@ -136,19 +137,19 @@ export class Ledger extends EventTarget {
     return new PayoffPlan({ ...this.#cardsAsOf(from), monthlyPayment: 0, rollover: false })
   }
 
-  // Windfalls you've entered plus extra paychecks, for the next year.
+  // Windfalls you've entered, closet sales, and extra paychecks, for the next year.
   extraMoney(from = new Date(), months = 12) {
     const start = firstOfMonth(from)
     const finish = addMonths(start, months)
 
     const windfalls = this.data.windfalls
       .map(windfall => ({ name: windfall.name, amount: Number(windfall.amount) || 0, on: parseDate(`${windfall.month}-01`), record: windfall }))
-      .filter(windfall => windfall.on && windfall.on >= start && windfall.on < finish)
+    const oneTime = [...windfalls, ...this.#salesByMonth()].filter(item => item.on && item.on >= start && item.on < finish)
 
     const paychecks = this.payroll.extraPaychecks(start, months)
-      .map(({ on, name, count, amount }) => ({ name: `${name}: ${count > 1 ? `${count} extra paychecks` : "extra paycheck"}`, amount, on }))
+      .map(({ on, name, count, amount }) => ({ name: `${name}: ${count > 1 ? `${count} extra paychecks` : "extra paycheck"}`, amount, on, paycheck: true }))
 
-    return [...windfalls, ...paychecks].sort((a, b) => a.on - b.on)
+    return [...oneTime, ...paychecks].sort((a, b) => a.on - b.on)
   }
 
   paychecks(month = new Date()) {
@@ -271,13 +272,14 @@ export class Ledger extends EventTarget {
   // Checks something off: a paycheck lands in checking, a bill or card payment
   // leaves it, savings moves across, and a card payment lowers that card's
   // balance. Each payment remembers exactly what it changed, so undo puts it back.
-  markDone({ key, type, refId = null, name, amount, on = isoDate(new Date()), check = null }) {
+  // Money that never sat in checking (cash for a sold jacket) doesn't come out of it.
+  markDone({ key, type, refId = null, name, amount, on = isoDate(new Date()), check = null, fromChecking = true }) {
     const existing = this.payment(key)
     if (existing) this.#reverse(existing)
 
     amount = round(Number(amount) || 0)
     const changes = { checking: 0, savings: 0, card: 0 }
-    if (this.tracks("checking")) changes.checking = type === "paycheck" ? amount : -amount
+    if (this.tracks("checking")) changes.checking = type === "paycheck" ? amount : fromChecking ? -amount : 0
     if (type === "savings" && this.tracks("savings")) changes.savings = amount
 
     const card = CARD_PAYMENTS.includes(type) && this.find("cards", refId)
@@ -300,7 +302,7 @@ export class Ledger extends EventTarget {
     const entry = { key, type, refId, name, amount, on, check, changes }
     if (type === "card") entry.short = round(Math.max(0, minimum - amount))
     this.data.payments.push(entry)
-    if (card && changes.card < 0) entry.impact = this.#impactOf(card, -changes.card)
+    if (card && changes.card < 0) entry.impact = this.impactOf(card, -changes.card)
     this.#commit()
 
     if (entry.impact) this.dispatchEvent(new CustomEvent("impact", { detail: entry }))
@@ -308,16 +310,13 @@ export class Ledger extends EventTarget {
 
   // How much sooner you're debt-free, and how much interest you skip, because
   // this money went to a card. Compares the plan to one where it hadn't.
-  #impactOf(card, reduction) {
+  impactOf(card, reduction) {
     this.#remembered.clear()
-    const after = this.plan()
-    const before = this.plan(this.strategy, { adjust: { [card.id]: reduction } })
-    if (!after.paysOff || !before.paysOff) return null
-    return {
-      days: Math.round((before.exactMonths - after.exactMonths) * 30.44 * 10) / 10,
-      interest: round(Math.max(0, before.totalInterest - after.totalInterest))
-    }
+    return difference(this.plan(this.strategy, { adjust: { [card.id]: reduction } }), this.plan())
   }
+
+  // The same, for money you don't have yet: "what if everything in the closet sold?"
+  impactOfExtra(amount) { return difference(this.plan(), this.plan(this.strategy, { extraNow: amount })) }
 
   undo(key) {
     const payment = this.payment(key)
@@ -385,16 +384,18 @@ export class Ledger extends EventTarget {
     return checks.filter(check => check.payday <= today).at(-1) ?? null
   }
 
-  // Checking, minus what this paycheck still has to pay and anything it's
-  // holding for a short check. What's left is yours to spend until payday.
+  // Checking, minus what this paycheck still has to pay, anything it's holding
+  // for a short check, and closet money on its way to a card. What's left is
+  // yours to spend until payday.
   safeToSpend(now = new Date()) {
     if (!this.tracks("checking")) return null
     const checking = round(Number(this.data.accounts.checking))
     const check = this.currentCheck(now)
-    if (!check) return { amount: checking, owed: 0, check: null }
+    const fromCloset = round(this.sold.filter(item => this.#inChecking(item)).reduce((sum, item) => sum + this.unsent(item), 0))
+    if (!check) return { amount: round(checking - fromCloset), owed: 0, fromCloset, check: null }
 
     const owed = round(this.checklist(check).reduce((sum, step) => sum + step.owed, 0) + check.reserve)
-    return { amount: round(checking - owed), owed, check, received: Boolean(this.receiptFor(check).payment) }
+    return { amount: round(checking - owed - fromCloset), owed, fromCloset, check, received: Boolean(this.receiptFor(check).payment) }
   }
 
   // Statement balances and account balances, typed in once a month or so.
@@ -430,6 +431,58 @@ export class Ledger extends EventTarget {
     const paid = round(start - this.debtTotal)
     return { start, current: this.debtTotal, paid, percent: start > 0 ? paid / start * 100 : 0 }
   }
+
+  // Closet for cash: clothes to sell, and what they sold for.
+
+  get inStock() { return this.data.closet.filter(item => !item.soldOn).sort((a, b) => a.name.localeCompare(b.name)) }
+  get sold() { return this.data.closet.filter(item => item.soldOn).sort((a, b) => b.soldOn.localeCompare(a.soldOn)) }
+
+  // The card a sale's money goes to next.
+  get saleCard() {
+    const plan = this.plan()
+    return plan.focusIn(0) ?? plan.topPriority
+  }
+
+  // The money comes from the sale itself, never a copy of it, so it can't be
+  // counted twice: changing, undoing, or deleting a sale changes the plan with it.
+  salePayments({ id }) { return this.data.payments.filter(p => p.type === "sale" && p.key.startsWith(`sale:${id}:`)) }
+
+  // What a sale still has waiting to go to a card.
+  unsent(item) {
+    if (!item.soldOn || item.kept || this.debtTotal <= 0) return 0
+    return round(Math.max(0, (Number(item.soldFor) || 0) - total(this.salePayments(item))))
+  }
+
+  // Sends a sale to your focus card. If the card owes less than the sale made,
+  // the rest keeps waiting, for the next card.
+  sendSale(id) {
+    const item = this.find("closet", id)
+    const card = this.saleCard
+    const amount = Math.min(this.unsent(item), Number(card?.balance) || 0)
+    if (amount <= 0) return
+    this.markDone({ key: `sale:${id}:${this.salePayments(item).length + 1}`, type: "sale", refId: card.id, name: item.name, amount, fromChecking: this.#inChecking(item) })
+  }
+
+  unsendSale(id) { this.salePayments({ id }).forEach(payment => this.undo(payment.key)) }
+
+  // Not sold after all, so nothing went to a card either.
+  restock(id) {
+    this.unsendSale(id)
+    this.save("closet", { id, soldFor: null, soldOn: null, kept: "" })
+  }
+
+  // Money still waiting counts this month. Money you've sent counts in the month
+  // you sent it, next to the payment, so it never eats into that month's budget.
+  #salesByMonth() {
+    const amounts = new Map()
+    const add = (on, amount) => amounts.set(+firstOfMonth(on), round((amounts.get(+firstOfMonth(on)) ?? 0) + amount))
+    this.sold.forEach(item => add(new Date(), this.unsent(item)))
+    this.data.payments.filter(p => p.type === "sale").forEach(p => add(parseDate(p.on), p.amount))
+    return [...amounts].filter(([, amount]) => amount > 0).map(([on, amount]) => ({ name: "Closet sales", amount, on: new Date(on) }))
+  }
+
+  // A balance you typed in after a sale already has its money in it.
+  #inChecking(item) { return Boolean(this.data.checkInAt) && isoDate(new Date(this.data.checkInAt)) > item.soldOn }
 
   // Maintenance
 
@@ -733,4 +786,13 @@ function setLastPayment(card, { on, amount, minimum = null, paidFor = null }) {
   Object.assign(card, { lastPaymentOn: on, lastPaymentAmount: amount, lastPaymentMinimum: minimum, lastPaymentFor: paidFor })
 }
 
-function total(records) { return round(records.reduce((sum, r) => sum + (Number(r.amount) || 0), 0)) }
+// What a change to the plan is worth: days sooner, and interest skipped.
+function difference(before, after) {
+  if (!before.paysOff || !after.paysOff) return null
+  return {
+    days: Math.round((before.exactMonths - after.exactMonths) * 30.44 * 10) / 10,
+    interest: round(Math.max(0, before.totalInterest - after.totalInterest))
+  }
+}
+
+function total(records) { return sum(records, "amount") }

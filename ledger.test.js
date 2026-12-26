@@ -1,6 +1,7 @@
 import { test, mock } from "node:test"
 import assert from "node:assert/strict"
 import { Ledger } from "./ledger.js"
+import { isoDate, addMonths } from "./pay_schedule.js"
 
 class MemoryStorage {
   #items = new Map()
@@ -493,7 +494,7 @@ test("restoring a backup doesn't announce badges", () => {
 
 test("the monthly recap adds up what you paid and what it did", () => {
   const ledger = following()
-  const month = new Date().toISOString().slice(0, 7)
+  const month = isoDate(new Date()).slice(0, 7)
   ledger.markDone({ key: "extra:a", type: "extra", refId: card(ledger, "Visa").id, name: "Extra", amount: 300 })
   ledger.markDone({ key: "extra:b", type: "extra", refId: card(ledger, "Store").id, name: "Extra", amount: 400 })
 
@@ -515,7 +516,7 @@ const withExpenses = () => {
   ledger.save("assets", { name: "Gym", category: "health" })
   return ledger
 }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => isoDate(new Date())
 
 test("an expense paid by card raises that card's balance; checking goes down; editing and deleting undo it", () => {
   const ledger = withExpenses()
@@ -574,9 +575,7 @@ test("older things get a category", () => {
 test("memberships count all the way to today in totals, without touching balances", () => {
   const ledger = withExpenses()
   const gym = ledger.all("assets").find(a => a.name === "Gym")
-  const start = new Date()
-  start.setMonth(start.getMonth() - 5)
-  const iso = start.toISOString().slice(0, 10)
+  const iso = isoDate(addMonths(new Date(), -5))
   ledger.save("upkeep", { assetId: gym.id, date: iso, name: "Membership", amount: 50, type: "membership", repeats: "monthly", paidFrom: "checking" })
 
   assert.equal(ledger.upkeepSummary(gym.id).allTime, 300)
