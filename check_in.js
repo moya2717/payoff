@@ -21,7 +21,7 @@ export class CheckIn {
     // A balance you left as it was isn't news.
     this.accounts = whatChanged(accounts, name => ledger.data.accounts[name])
     this.balances = whatChanged(balances, id => ledger.find("cards", id)?.balance)
-    this.steps = ledger.unticked(now)
+    this.steps = ledger.maybePaid(now)
     this.readsChecking = isSet(this.accounts.checking) && ledger.tracks("checking")
     const days = this.readsChecking ? this.#daysSince("checking") ?? 0 : 0
     this.usual = ledger.pace(now).after(days)

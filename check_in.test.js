@@ -246,3 +246,13 @@ test("money set aside for a race isn't spending, or a way to cover a short week"
   assert.ok(shortfall)
   assert.equal(shortfall.fixes.some(({ type }) => type === "saved"), false)
 })
+
+test("a payment that looks missed comes up as the minimum it was, until you've caught up", () => {
+  const ledger = household()
+  goTo(10)
+  const cardSteps = () => new CheckIn(ledger).steps.filter(({ type }) => ["card", "pastdue"].includes(type)).map(({ name, owed }) => [name, owed])
+  assert.deepEqual(cardSteps(), [["Visa minimum", 90]])
+
+  ledger.markDone(ledger.checklist(ledger.currentCheck()).find(({ type }) => type === "pastdue"))
+  assert.deepEqual(cardSteps(), [])
+})

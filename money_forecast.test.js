@@ -104,14 +104,14 @@ test("a paycheck that landed but isn't ticked off still counts, once", () => {
   assert.equal(balanceOn(new MoneyForecast(ledger), 4), 300 + 1900 - spentSince)
 })
 
-test("a missed payment that shows on two checks is only paid once", () => {
+test("a missed payment leaves checking once, with its late fee", () => {
   const ledger = household({
     checking: 3000,
     incomes: [{ id: "me", name: "Me", frequency: "biweekly", paycheck: 1900, payday: "2026-12-25" }],
     cards: [{ id: "visa", name: "Visa", balance: 5000, apr: 25, minimumPayment: 90, dueDay: 28, lastPaymentOn: "2026-11-20", lastPaymentAmount: 90 }]
   })
 
-  assert.equal(new MoneyForecast(ledger).moves.filter(({ card, due }) => card === "Visa" && due < NOW).length, 1)
+  assert.deepEqual(new MoneyForecast(ledger).moves.filter(({ card, due }) => card === "Visa" && due < NOW).map(({ amount }) => amount), [-120])
 })
 
 test("without a balance it shows what's due and promises nothing", () => {

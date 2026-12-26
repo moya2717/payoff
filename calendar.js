@@ -40,7 +40,7 @@ export function buildCalendar(ledger, { from = new Date(), months = 12 } = {}) {
 
     for (const check of ledger.checksIn(month, from)) {
       const lines = [
-        ...check.items.map(item => `• ${item.kind === "card" ? `${item.record.name} minimum` : item.record.name}: ${money(item.amount)}${item.due ? ` (due ${shortDate(item.due)})` : ""}`),
+        ...check.items.filter(({ amount }) => amount > 0).map(item => `• ${item.kind === "card" ? `${item.record.name} minimum` : item.record.name}: ${money(item.amount)}${item.due ? ` (due ${shortDate(item.due)})` : ""}`),
         ...(check.saving > 0 ? [`• Savings: ${money(check.saving)}`] : []),
         ...check.setAsides.map(({ name, amount }) => `• ${name}: ${money(amount)}`),
         `• Everyday spending: ${money(check.spending)}`,

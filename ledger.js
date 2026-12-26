@@ -8,8 +8,8 @@
 // Records are plain objects so they serialize cleanly for backups.
 
 import { PayoffPlan, minimumCentsFor } from "./payoff_plan.js"
-import { PaySchedule, Payroll, parseDate, firstOfMonth, addMonths, isoDate, startOfDay, daysBetween } from "./pay_schedule.js"
-import { PaycheckPlan } from "./paycheck_plan.js"
+import { PaySchedule, Payroll, parseDate, firstOfMonth, addMonths, dayInMonth, isoDate, startOfDay, daysBetween } from "./pay_schedule.js"
+import { PaycheckPlan, catchesUp } from "./paycheck_plan.js"
 import { RaceFund } from "./race_fund.js"
 import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
 import { paymentStatus, dueCovered, dueCoveredBy } from "./card_status.js"
@@ -103,6 +103,7 @@ export class Ledger extends EventTarget {
   plan(strategy = this.strategy, { extraMonthly = 0, extraNow = 0, charges = true, races = true, from = new Date(), adjust = {} } = {}) {
     const extras = this.extraMoney(from).filter(item => !this.followsPaychecks || !item.paycheck)
     if (extraNow > 0) extras.push({ on: firstOfMonth(from), amount: extraNow })
+    if (this.payroll.isDated) extras.push({ on: firstOfMonth(from), amount: this.#catchUpFromLastMonth(from) })
 
     return new PayoffPlan({
       ...this.#cardsAsOf(from, adjust),
@@ -115,18 +116,37 @@ export class Ledger extends EventTarget {
   }
 
   // Where every plan starts: what each card owes (a missed payment adds its
-  // late fee) and what still has to be paid this month.
+  // late fee) and what still has to be paid this month. The past-due money comes on
+  // top of the month's minimum, so when that's the one you missed, it's in there once.
   #cardsAsOf(from, adjust = {}) {
     const late = this.lateCards(from)
     const fees = Object.fromEntries(late.map(({ card, status }) => [card.id, status.fees]))
     const added = card => (adjust[card.id] ?? 0) + (fees[card.id] ?? 0)
+    const { minimumsLeft } = this.paidToCardsIn(from)
+    const minimumIn = ({ card, status }) => this.#missesMinimumIn(from, card) ? minimumsLeft[card.id] ?? status.minimum : 0
 
     return {
       cards: this.data.cards.map(card => added(card) ? { ...card, balance: round((Number(card.balance) || 0) + added(card)) } : card),
       startOn: from,
-      minimumsLeft: this.paidToCardsIn(from).minimumsLeft,
-      pastDue: Object.fromEntries(late.map(({ card, status }) => [card.id, status.payNow]))
+      minimumsLeft,
+      pastDue: Object.fromEntries(late.map(({ card, status }) => [card.id, round(Math.max(0, status.payNow - minimumIn({ card, status })))]))
     }
+  }
+
+  // Early in a month you can still be living on last month's check. A missed payment
+  // comes out of that one, not out of this month's money.
+  #catchUpFromLastMonth(from) {
+    const [first] = this.payroll.paydaysIn(from)
+    return first.on > startOfDay(from) ? sum(this.lateCards(from).map(({ status }) => status), "payNow") : 0
+  }
+
+  // Did you miss the minimum a month was going to pay? Paychecks can pay it in a
+  // different month than it's due.
+  #missesMinimumIn(month, card) {
+    if (!this.payroll.isDated) return Boolean(card.dueDay) && this.#catchUps().some(catchUp => catchesUp(catchUp, card, dayInMonth(month, card.dueDay)))
+
+    const minimums = this.#paychecksIn(month).checks.flatMap(({ items }) => items).filter(({ kind, record }) => kind === "card" && record.id === card.id)
+    return minimums.length > 0 && minimums.every(({ missed }) => missed)
   }
 
   // What a month has for cards, after races take theirs. An amount you picked
@@ -225,16 +245,22 @@ export class Ledger extends EventTarget {
       key: `pastdue:${card.id}:${isoDate(status.missed[0])}`,
       amount: status.payNow,
       on: startOfDay(now),
-      due: status.missed[0]
+      due: status.missed[0],
+      through: status.missed.at(-1)
     }))
     // Paying part of it leaves the rest still to pay.
-    const paid = this.data.payments.filter(p => p.type === "pastdue").map(p => ({
-      record: this.find("cards", p.refId) ?? { id: p.refId, name: p.name },
-      key: p.key,
-      amount: round(p.amount + (late.find(catchUp => catchUp.key === p.key)?.amount ?? 0)),
-      on: parseDate(p.check),
-      due: parseDate(p.key.split(":")[2])
-    }))
+    const paid = this.data.payments.filter(p => p.type === "pastdue").map(p => {
+      const due = parseDate(p.key.split(":")[2])
+      const rest = late.find(catchUp => catchUp.key === p.key)
+      return {
+        record: this.find("cards", p.refId) ?? { id: p.refId, name: p.name },
+        key: p.key,
+        amount: round(p.amount + (rest?.amount ?? 0)),
+        on: parseDate(p.check),
+        due,
+        through: rest?.through ?? parseDate(p.changes?.lastPayment?.covers) ?? due
+      }
+    })
     return [...paid, ...late.filter(catchUp => !paid.some(p => p.key === catchUp.key))]
   }
 
@@ -245,8 +271,13 @@ export class Ledger extends EventTarget {
 
   // Everything on a paycheck (from checksIn) you can check off, in the order you'd pay it.
   // Keys name the occurrence ("bill:<id>:2027-01-01"), so a payment stays
-  // checked off no matter how the plan shifts around it.
+  // checked off no matter how the plan shifts around it. A minimum you missed is
+  // part of its past-due line, so it's only here if you paid some of it.
   checklist(check) {
+    return this.#linesOn(check).filter(step => !step.missed || step.payment).map(step => step.missed ? { ...step, owed: 0 } : step)
+  }
+
+  #linesOn(check) {
     const payday = isoDate(check.payday)
     const steps = [
       ...check.items.map(item => ({
@@ -255,6 +286,7 @@ export class Ledger extends EventTarget {
         refId: item.record.id,
         name: { card: `${item.record.name} minimum`, pastdue: `${item.record.name} past due` }[item.kind] ?? item.record.name,
         amount: item.planned,
+        missed: item.missed,
         item
       })),
       check.saving > 0 && { key: `savings:${payday}`, type: "savings", name: "Savings", amount: check.saving },
@@ -389,12 +421,15 @@ export class Ledger extends EventTarget {
 
   // What's gone to cards from this month's paychecks. The plan counts it as
   // paid, so nothing is paid twice. A minimum you only paid part of still owes the rest.
+  // One you missed and then caught up on owes nothing.
   paidToCardsIn(month = new Date()) {
     const prefix = isoDate(firstOfMonth(month)).slice(0, 7)
     const payments = this.data.payments.filter(p => CARD_PAYMENTS.includes(p.type) && (p.check ?? p.on)?.startsWith(prefix))
+    const short = payments.filter(p => p.type === "card").reduce((left, p) => ({ ...left, [p.refId]: round((left[p.refId] ?? 0) + (p.short ?? 0)) }), {})
+    const caughtUp = this.data.cards.filter(card => this.#missesMinimumIn(month, card) && this.statusFor(card)?.state !== "late")
     return {
       total: round(payments.reduce((sum, p) => sum + p.amount, 0)),
-      minimumsLeft: payments.filter(p => p.type === "card").reduce((left, p) => ({ ...left, [p.refId]: round((left[p.refId] ?? 0) + (p.short ?? 0)) }), {}),
+      minimumsLeft: { ...short, ...Object.fromEntries(caughtUp.map(({ id }) => [id, 0])) },
       byCard: payments.reduce((map, p) => map.set(p.refId, round((map.get(p.refId) ?? 0) + p.amount)), new Map())
     }
   }
@@ -443,22 +478,28 @@ export class Ledger extends EventTarget {
   // Everything due by now that isn't checked off: on the check you're living on, or
   // since you last typed your checking balance. It may have been paid without a word.
   // A paycheck from before then is already in the balance, so nothing's owed on it.
-  unticked(now = new Date()) {
+  unticked(now = new Date()) { return this.#dueBy(now).filter(step => !step.missed) }
+
+  // What a check-in asks about. A payment that looks missed may have gone out on time,
+  // so that comes up as the minimum it was, without a late fee.
+  maybePaid(now = new Date()) {
+    return this.#dueBy(now).filter((step, _, steps) => step.type === "pastdue"
+      ? !steps.some(({ missed, refId }) => missed && refId === step.refId)
+      : !step.missed || steps.some(({ type, refId }) => type === "pastdue" && refId === step.refId))
+  }
+
+  #dueBy(now) {
     const today = startOfDay(now)
     const since = this.typedOn("checking") ?? today
-    const steps = [-2, -1, 0].flatMap(offset => this.checksIn(addMonths(today, offset), today)).filter(check => check.payday <= today).flatMap(check => {
+    return [-2, -1, 0].flatMap(offset => this.checksIn(addMonths(today, offset), today)).filter(check => check.payday <= today).flatMap(check => {
       const isCurrent = check.until > today
       const receipt = { ...this.receiptFor(check), due: check.payday, owed: check.payday >= since ? check.amount : 0 }
-      const steps = this.checklist(check).map(({ item, ...step }) => ({ ...step, due: item?.due ?? check.payday }))
+      const steps = this.#linesOn(check).map(({ item, ...step }) => ({ ...step, due: item?.due ?? check.payday }))
       return [
         ...(receipt.payment || !isCurrent && !receipt.owed ? [] : [receipt]),
         ...steps.filter(({ type, owed, due }) => owed > 0 && due <= today && (isCurrent || due > since && type !== "extra"))
       ]
     })
-    // A missed payment can sit on two checks at once, and as a minimum next to its
-    // past-due line. It's still one payment.
-    return steps.filter((step, i) => i === steps.findIndex(({ key }) => key === step.key)
-      && !(step.type === "pastdue" && steps.some(({ type, refId }) => type === "card" && refId === step.refId)))
   }
 
   // How fast everyday money leaves checking, and how fast new charges land on a card.

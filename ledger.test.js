@@ -694,6 +694,78 @@ test("part of a missed payment leaves you behind; all of it catches up, and the 
   assert.equal(ledger.lateCards()[0].status.payNow, 120)
 }))
 
+// Paid $2,000 on Dec 11, Dec 25, and Jan 8. The Visa's November payment was made; December's wasn't.
+const missedPayment = (dueDay, changes = {}) => {
+  const ledger = household({
+    incomes: [{ frequency: "biweekly", paycheck: 2000, payday: "2026-12-11" }],
+    cards: [{ name: "Visa", balance: 5000, apr: 24, minimumPayment: 90, dueDay, lastPaymentOn: `2026-11-${dueDay}`, lastPaymentAmount: 90, ...changes }]
+  })
+  ledger.checkIn({ accounts: { checking: 1500 } })
+  return ledger
+}
+const owedOnVisa = ledger => ledger.checklist(ledger.currentCheck()).filter(({ type }) => ["card", "pastdue"].includes(type)).map(({ name, owed }) => [name, owed])
+const money = ledger => ({
+  safe: ledger.safeToSpend().amount,
+  checks: [-1, 0, 1].flatMap(offset => ledger.checksIn(addMonths(new Date(), offset))).filter(check => check.until > new Date()).map(({ leftover, spare, extras }) => [leftover, spare, ...extras.map(({ amount }) => amount)])
+})
+
+for (const [day, lines] of [["2026-12-27", [["Visa minimum", 90]]], ["2026-12-28", [["Visa minimum", 90]]], ["2026-12-29", [["Visa past due", 120]]], ["2027-01-07", [["Visa past due", 120]]], ["2027-01-08", [["Visa past due", 120]]], ["2027-01-22", [["Visa past due", 120], ["Visa minimum", 90]]]]) {
+  test(`a payment due Dec 28 is on the checklist once on ${day}`, on(day, () => {
+    const ledger = missedPayment(28)
+    assert.deepEqual(owedOnVisa(ledger), lines)
+    assert.equal(ledger.safeToSpend().owed, ledger.checklist(ledger.currentCheck()).reduce((sum, { owed }) => sum + owed, 0))
+  }))
+}
+
+// Dec 22's payment is on the check before the one you're living on, Dec 28's is on last month's.
+for (const [day, dueDay] of [["2026-12-23", 22], ["2026-12-29", 22], ["2026-12-29", 28], ["2027-01-05", 28], ["2027-01-10", 28]]) {
+  test(`catching up on ${day} for Dec ${dueDay} changes nothing you were already counting on`, on(day, () => {
+    const ledger = missedPayment(dueDay)
+    const [before, plan] = [money(ledger), ledger.plan()]
+    const line = ledger.checklist(ledger.currentCheck()).find(({ type }) => type === "pastdue")
+    ledger.markDone(line)
+
+    assert.deepEqual(money(ledger), before)
+    assert.equal(ledger.plan().exactMonths, plan.exactMonths)
+    assert.deepEqual(owedOnVisa(ledger).filter(([, owed]) => owed > 0), [])
+
+    ledger.undo(line.key)
+    assert.deepEqual(money(ledger), before)
+  }))
+}
+
+test("early in the month, a missed payment comes out of last month's check only", on("2027-01-05", () => {
+  const ledger = missedPayment(28)
+  const checks = [-1, 0].flatMap(offset => ledger.checksIn(addMonths(new Date(), offset)))
+
+  assert.deepEqual(checks.filter(check => ledger.checklist(check).some(({ type }) => type === "pastdue")).map(({ payday }) => isoDate(payday)), ["2026-12-25"])
+}))
+
+test("the plan pays a missed minimum once, and the next one too when it's due the same month", () => {
+  const dueNow = ledger => ledger.plan().minimumsDueNow / 100
+  on("2026-12-29", () => assert.equal(dueNow(missedPayment(22)), 120))()
+  on("2027-01-10", () => assert.equal(dueNow(missedPayment(28)), 120 + 90))()
+})
+
+test("without paydays, the plan still pays a missed minimum once", on("2026-12-29", () => {
+  const ledger = household({ incomes: [{ frequency: "biweekly", paycheck: 2000, payday: "" }], cards: [{ name: "Visa", balance: 5000, apr: 24, minimumPayment: 90, dueDay: 22, lastPaymentOn: "2026-11-20", lastPaymentAmount: 90 }] })
+  assert.equal(ledger.plan().minimumsDueNow, 12000)
+}))
+
+test("two missed months are one line, with nothing counted twice", on("2026-12-29", () => {
+  const ledger = missedPayment(28, { lastPaymentOn: "2026-10-28" })
+  assert.deepEqual(owedOnVisa(ledger), [["Visa past due", 240]])
+}))
+
+test("part of a minimum that was then missed shows what you paid, and owes the rest once", on("2026-12-27", () => {
+  const ledger = missedPayment(28)
+  const minimum = ledger.checklist(ledger.currentCheck()).find(({ name }) => name === "Visa minimum")
+  ledger.markDone({ ...minimum, amount: 20 })
+  mock.timers.setTime(new Date(2026, 11, 29, 12).getTime())
+
+  assert.deepEqual(owedOnVisa(ledger), [["Visa past due", 100], ["Visa minimum", 0]])
+}))
+
 test("part of a minimum still owes the rest, everywhere", on("2027-01-04", () => {
   const ledger = household({ incomes: [monthly(1000)], cards: [{ name: "Hot", balance: 3000, apr: 29, minimumPayment: 90, dueDay: 20 }, { name: "Cool", balance: 3000, apr: 12, minimumPayment: 90, dueDay: 22 }] })
   const step = ledger.checklist(ledger.currentCheck()).find(step => step.name === "Cool minimum")

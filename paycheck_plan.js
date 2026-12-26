@@ -24,7 +24,8 @@ export class PaycheckPlan {
     // What you actually paid for items already checked off, by key. A bill
     // that came in higher leaves less for the cards, and the math follows.
     this.paid = paid
-    // Missed card payments to make up, placed on the check you're living on.
+    // Missed card payments to make up, placed on the check you're living on. Each one
+    // already covers the minimums from its due date through the last one missed.
     this.catchUps = catchUps
 
     // Look a month ahead, so this month's checks can save for next month's.
@@ -54,7 +55,8 @@ export class PaycheckPlan {
       const isFirst = i === 0
       const item = (kind, record, due, planned) => {
         const key = `${kind}:${record.id}:${isoDate(due ?? payday)}`
-        return { kind, record, due, key, planned, amount: this.paid.get(key) ?? planned }
+        const missed = kind === "card" && this.catchUps.some(catchUp => catchesUp(catchUp, record, due))
+        return { kind, record, due, key, missed, planned, amount: this.paid.get(key) ?? (missed ? 0 : planned) }
       }
       const items = [
         ...this.bills.flatMap(bill => this.#dueIn(bill, payday, until, isFirst).map(due => item("bill", bill, due, Number(bill.amount) || 0))),
@@ -62,8 +64,7 @@ export class PaycheckPlan {
       ].sort(byDueDate)
 
       for (const catchUp of this.catchUps) {
-        const lands = catchUp.on >= payday && catchUp.on < until || isFirst && catchUp.on >= month && catchUp.on < payday
-        if (lands) items.unshift({ kind: "pastdue", record: catchUp.record, due: catchUp.due, key: catchUp.key, planned: catchUp.amount, amount: this.paid.get(catchUp.key) ?? catchUp.amount })
+        if (catchUp.on >= payday && catchUp.on < until) items.unshift({ kind: "pastdue", record: catchUp.record, due: catchUp.due, key: catchUp.key, planned: catchUp.amount, amount: this.paid.get(catchUp.key) ?? catchUp.amount })
       }
 
       const days = daysBetween(payday, until)
@@ -110,6 +111,9 @@ function holdBackForShortChecks(checks) {
     }
   }
 }
+
+// Is this due date one of those a catch-up makes good?
+export function catchesUp({ record, due, through }, card, on) { return record.id === card.id && on >= due && on <= through }
 
 // Dated items in order, then anything without a due day.
 function byDueDate(a, b) {

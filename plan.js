@@ -145,7 +145,7 @@ function reason(plan, card, { amount, minimum, paysOff, isFocus }) {
       ? `Highest rate, so every extra dollar goes here (${money(amount - minimum)} over the minimum).`
       : `Smallest balance, so every extra dollar goes here (${money(amount - minimum)} over the minimum).`
   }
-  if (plan.pastDueCents.has(card.id)) return "The missed payment and its late fee, plus this month's minimum."
+  if (plan.pastDueCents.has(card.id)) return "Catches up the payment you missed, late fee included, and covers this month's minimum."
   if (amount > minimum) return "Leftover money after the focus card is paid off."
   return `Minimum only. ${isFirst ? "It's first in line, but there's no extra money for it this month." : waiting}`
 }
