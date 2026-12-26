@@ -9,7 +9,7 @@ import { renderToday } from "./today.js"
 import { renderPlan, renderWhatIf } from "./plan.js"
 import { renderPaychecks, renderPaymentForm } from "./paychecks.js"
 import { renderCards } from "./cards.js"
-import { renderBudget, renderSavingsWhatIf } from "./budget.js"
+import { renderBudget } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
 import { renderCloset, renderSaleForm, renderListingForm, paidTo } from "./closet.js"
@@ -427,12 +427,6 @@ main.addEventListener("input", event => {
   else slider.value = Math.min(extra, 1000)
 
   main.querySelector("[data-whatif-result]").innerHTML = renderWhatIf(ledger, ledger.plan(), extra)
-})
-
-// "What if I only saved…" answers as you type.
-main.addEventListener("input", event => {
-  if (!event.target.matches("[data-savings-whatif]")) return
-  main.querySelector("[data-savings-result]").innerHTML = renderSavingsWhatIf(ledger, parseNumber(event.target.value))
 })
 
 function answerOffer(form, ifIncomplete = () => waitingForOffer) {

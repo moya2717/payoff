@@ -379,13 +379,6 @@ nav a[aria-current] span { filter: none; opacity: 1; }
 .wide.first { margin-top: 0; }
 .note.center { text-align: center; }
 
-/* Savings */
-
-.savings-whatif { margin-top: 16px; }
-.savings-whatif p { margin: 12px 0 0; }
-.savings-whatif .breakdown { margin: 12px 0 0; }
-.savings-whatif .breakdown dd { font-weight: 600; }
-
 /* Checking things off */
 
 .tick {

@@ -3,8 +3,7 @@
 
 import { PaySchedule, addDays, parseDate } from "./pay_schedule.js"
 import { racesSection } from "./races.js"
-import { rateOn } from "./payoff_plan.js"
-import { html, money, percent, ordinal, monthYear, duration, isSet, whole, sum, shortDate } from "./helpers.js"
+import { html, money, ordinal, monthYear, isSet, sum, shortDate } from "./helpers.js"
 
 export function renderBudget(ledger) {
   const bills = [...ledger.all("bills")].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99))
@@ -82,44 +81,7 @@ function savingsSection(ledger) {
       </ul>
       <button class="secondary wide" data-action="new" data-kind="savings">Add savings goal</button>
       <p class="note">Savings comes out first, before bills and cards.</p>
-      ${ledger.savingsTotal > 0 && ledger.debtTotal > 0 ? html`
-        <div class="card-panel savings-whatif">
-          <label class="field inline">
-            <span>What if I only saved…</span>
-            <input data-savings-whatif inputmode="decimal" placeholder="${whole(Math.round(ledger.savingsTotal / 2))}" aria-label="Savings amount to try" autocomplete="off">
-          </label>
-          <div class="whatif" data-savings-result>${renderSavingsWhatIf(ledger, null)}</div>
-        </div>` : ""}
     </section>
-  `
-}
-
-// Re-rendered live as you type, without redrawing the page.
-export function renderSavingsWhatIf(ledger, amount) {
-  const current = ledger.savingsTotal
-  if (amount === null) return html`You save <strong>${money(current)}</strong> a month. Type a smaller amount to see what the difference would do for your cards.`
-  if (amount < 0) return "Type an amount of $0 or more."
-  if (amount >= current) return html`That's not less than the ${money(current)} you save now.`
-
-  const freed = current - amount
-  const base = ledger.plan()
-  const focus = base.focus
-  const rate = rateOn(focus, new Date())
-  const once = ledger.plan(undefined, { extraNow: freed })
-  const always = ledger.plan(undefined, { extraMonthly: freed })
-  const months = base.monthsToFreedom - always.monthsToFreedom
-
-  return html`
-    <p><strong>${money(freed)}</strong> more would go to <strong>${focus.name}</strong>, which charges ${percent(rate)}${rate >= 5 ? ". A savings account earns far less than that, so every dollar moved there works harder." : " right now. Savings may be the better place for it until that rate goes up."}</p>
-    ${base.paysOff ? html`<dl class="breakdown">
-      <div><dt>Just this month</dt><dd>saves ${money(base.totalInterest - once.totalInterest)} interest</dd></div>
-      <div><dt>Every month</dt><dd>saves ${whole(base.totalInterest - always.totalInterest)}${months > 0 ? html`, ${duration(months)} sooner` : ""}</dd></div>
-    </dl>` : html`<p>${always.paysOff
-      ? html`As things are, your cards never get paid off. Sending that every month would get you out by <strong>${monthYear(always.debtFreeOn)}</strong>.`
-      : "Even so, your cards wouldn't get paid off. Interest and new charges would still outgrow your payments."}</p>`}
-    ${ledger.knowsSavedSoFar && ledger.savedSoFar < 1000 ? html`
-      <p class="caution">⚠️ You have ${money(ledger.savedSoFar)} saved. Try to keep at least $1,000 for emergencies, so a surprise bill doesn't go right back on a card.</p>` : ""}
-    <p class="note">To do it, lower a savings goal above. For a single month, just send the extra to ${focus.name}.</p>
   `
 }
 

@@ -89,9 +89,7 @@ Settings, backups, and reports are behind the gear.
   counts the fee, what's left when the promo ends, and the rate after that, picks
   the card the offer helps most, and never changes your cards or your plan.
 - **New charges**: enter what you still put on each card, and see what it costs you.
-- **Savings first**: savings goals come out before bills and cards. "What if I
-  only saved…" shows what moving the difference to your focus card would save,
-  for one month or every month, and warns you if your emergency fund is thin.
+- **Savings first**: savings goals come out before bills and cards.
 - **Races and competitions** (Budget tab): add one with its cost and date, and every
   paycheck before it sets a little aside, so it never lands on a card. Skip a paycheck,
   or change the cost, and the rest adjust. It says what that does to your debt-free

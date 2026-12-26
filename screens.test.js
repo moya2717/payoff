@@ -4,7 +4,6 @@ import { Ledger } from "./ledger.js"
 import { renderToday } from "./today.js"
 import { renderPlan } from "./plan.js"
 import { isoDate } from "./pay_schedule.js"
-import { renderSavingsWhatIf } from "./budget.js"
 import { buildCalendar } from "./calendar.js"
 
 // What the screens say has to agree with the math behind them.
@@ -24,14 +23,6 @@ test("a card with nothing ahead of it isn't told to wait its turn", () => {
   assert.match(today, /first in line, but there&#39;s no extra money/)
   assert.doesNotMatch(today, /higher-priority cards/)
   assert.doesNotMatch(String(renderPlan(ledger)), /This plan saves you/) // it is the minimums
-})
-
-test("saving less is never credited with interest savings on cards that never get paid off", () => {
-  const ledger = ledgerWith({ cards: [{ name: "Visa", balance: 9000, apr: 29.99, minimumPayment: 150 }], debtPayment: 150, savings: [{ id: "s", name: "Fund", amount: 100 }] })
-
-  assert.match(String(renderSavingsWhatIf(ledger, 80)), /wouldn&#39;t get paid off/)
-  assert.match(String(renderSavingsWhatIf(ledger, 0)), /get you out by/)
-  assert.doesNotMatch(String(renderSavingsWhatIf(ledger, 0)), /saves \$/)
 })
 
 test("a reminder doesn't call a payment the minimum when it's more", () => {
