@@ -92,8 +92,8 @@ Settings, backups, and reports are behind the gear.
   schedule. Paydays merge into one household timeline.
 - **Maintenance log** (Stuff tab): track what your car, home, hobbies, and health cost, by
   category (Vehicles, Home, Hobbies, Health, Other). Each expense has a type
-  (maintenance, repair, upgrade, gear, membership, session, injury, travel) and
-  where it was paid from: a card, checking, savings, or cash. Expenses since your last
+  (maintenance, repair, upgrade, gear, membership, session, race or competition,
+  injury, travel) and where it was paid from: a card, checking, savings, or cash. Expenses since your last
   check-in update that balance. Charts at the bottom show spending by month,
   a health trend, and where the money comes from. Add the monthly average to
   your spending budget so repairs are saved for instead of charged.
