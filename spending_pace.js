@@ -14,7 +14,7 @@ const RECENT = 60
 const TRUST = 14 // the budget counts as much as this many days of real spending
 const ODD = 2
 const SWING = 1.3 // how much a day jumps around, next to the average day, until we've seen yours
-const USUALLY = 1.5 // standard deviations either side, which held about 8 times in 10 when we tried it
+const USUALLY = 1.5 // standard deviations either side, which held 7 to 8 times in 10 when we tried it
 
 export class SpendingPace {
   constructor(stretches, { budget = 0, now = new Date() } = {}) {

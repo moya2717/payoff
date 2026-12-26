@@ -14,7 +14,7 @@ Your data never leaves your phone.
 - **Plan**: your real odds, the strategy, your current boss, the payoff order, what each card gets
   this month, and the what-ifs.
 - **Cards**: balances, due dates, the monthly check-in, and your trophies.
-- **Budget**: savings, income, bills, spending, and windfalls.
+- **Budget**: savings, races and competitions, income, bills, spending, and windfalls.
 - **Stuff**: Closet for cash, and the maintenance log.
 
 Settings, backups, and reports are behind the gear.
@@ -68,6 +68,10 @@ Settings, backups, and reports are behind the gear.
   to switch a photo back. They stay on your phone, shrunk, with a backup file of
   their own (Settings). Sell a pile as one: say how many pieces it is, or bundle
   items already on the list, and take the bundle apart if it doesn't sell.
+- **Listing writer** (Closet for cash): tap Listing on any item to get a title and a
+  description to post. Add the brand, size, condition, or anything worth mentioning,
+  and the words follow; what you leave blank stays out. Change them, copy them, or
+  share them with the photos. A bundle lists what's in it.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
 - **Money forecast** (Today tab): the lowest checking gets before payday and on which
@@ -88,6 +92,11 @@ Settings, backups, and reports are behind the gear.
 - **Savings first**: savings goals come out before bills and cards. "What if I
   only saved…" shows what moving the difference to your focus card would save,
   for one month or every month, and warns you if your emergency fund is thin.
+- **Races and competitions** (Budget tab): add one with its cost and date, and every
+  paycheck before it sets a little aside, so it never lands on a card. Skip a paycheck,
+  or change the cost, and the rest adjust. It says what that does to your debt-free
+  date, and warns you when a paycheck can't cover it. Log what it cost, and the
+  setting aside stops.
 - **Multiple incomes**: add a paycheck for each earner or job, each with its own
   schedule. Paydays merge into one household timeline.
 - **Maintenance log** (Stuff tab): track what your car, home, hobbies, and health cost, by
@@ -180,6 +189,7 @@ one-person framework"):
   - `report_parts.js`: the shared look of both PDFs.
   - `pay_schedule.js`: every payday, and which months get extra checks.
   - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
+  - `race_fund.js`: what each paycheck sets aside for a race or competition.
   - `money_forecast.js`: checking, day by day, to the next payday.
   - `check_in.js`: what happened since last time, from the balances you type.
   - `spending_pace.js`: how fast everyday money leaves, and how sure we are.
@@ -187,12 +197,13 @@ one-person framework"):
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
   - `closet_list.js`: the closet, ready to print.
+  - `listing.js`: writes the words for selling something, from what you entered.
   - `photos.js`: closet photos, in a store of their own so they can never crowd out your money.
   - `cutout.js`: finds the clothes in a photo, on the phone. It's the one place we
     didn't write it all ourselves: it runs [U²-Net](https://github.com/xuebinqin/U-2-Net)
     with [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.17.3, both kept
     here as plain files and loaded only once you add a photo.
-- **Views are just functions** that turn the ledger into HTML (`today.js`, `plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `closet.js`, `more.js`, `trophies.js`). On
+- **Views are just functions** that turn the ledger into HTML (`today.js`, `plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `races.js`, `maintenance.js`, `closet.js`, `more.js`, `trophies.js`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
   button; forms are generated from a field list in `forms.js`, so adding a card
@@ -209,15 +220,17 @@ file to GitHub at once and nothing can land in the wrong place.
 index.html, app.css     the page shell, tab bar, and iOS-style look
 app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
-paycheck_plan.js, card_status.js, wins.js,
+paycheck_plan.js, race_fund.js,
+card_status.js, wins.js,
 money_forecast.js, check_in.js, spending_pace.js,
 odds_engine.js,
 calendar.js, upkeep.js, pdf_document.js,
-expense_report.js, closet_list.js, photos.js,
+expense_report.js, closet_list.js, listing.js, photos.js,
 cutout.js, cutout_worker.js
                         the business logic (models, all tested)
 today.js, plan.js, paychecks.js,
-cards.js, budget.js, maintenance.js,
+cards.js, budget.js, races.js,
+maintenance.js,
 closet.js, more.js      one render function per screen (views)
 lower_rate.js           the answer to "would a lower rate help?"
 forecast.js, odds.js    the money forecast and the odds engine, on screen
@@ -237,6 +250,13 @@ manifest.webmanifest    Home Screen app settings
 A closet sale is extra money for the month until you tick it off, then it's a card
 payment. The plan reads it from the sale itself, so changing or undoing a sale can't
 count it twice. Checking doesn't change, unless you typed in a balance after the sale.
+
+What a race still needs is split evenly over the paychecks that land before it, in
+whole dollars, starting from what you've really set aside. Ticking one off moves the
+money from checking to savings. It's spoken for until the race is paid, so it doesn't
+count as your emergency fund, and the odds engine won't spend it on a car repair.
+Paying from checking or cash means that much less to save; paying with a card means
+the money you set aside should go to that card.
 
 Each month every card gets its minimum, then all remaining money goes to the
 focus card. When a card is paid off, its payment rolls to the next one. Interest
@@ -263,8 +283,8 @@ interest, has new charges. Your budget counts as much as two weeks of real spend
 the last 60 days count, and a wild week counts as twice the usual at most.
 
 We tried it on made-up households, day by day, against what happened next. The range held
-about 8 times in 10 for people who send the extra payments Payoff suggests. It's less sure
-when you send other amounts, or only type your checking balance.
+7 to 8 times in 10 for people who type their balances every week and send the extra
+payments Payoff suggests. It's less sure when you send other amounts, or only type checking.
 
 The odds engine runs the same payoff plan with setbacks added. Every month there's
 a 1 in 6 chance of a surprise bill, and a 1 in 6 chance of a bad month, until you

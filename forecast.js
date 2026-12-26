@@ -85,7 +85,7 @@ function basis({ pace, age, spentSince, unticked, unsent }) {
       ${age > 0 ? `${about(spentSince)} is already taken off for the ${age === 1 ? "day" : `${age} days`} since you typed checking.` : ""}
       ${latest ? `The last forecast was ${about(missed)} off after ${plural(daysBetween(new Date(`${latest.from}T00:00`), new Date(`${latest.on}T00:00`)), "day")}.` : ""}</p>
     ${unticked ? html`<p class="note">This counts your ${shortDate(unticked.due)} paycheck, which isn't ticked off yet.</p>` : ""}
-    ${unsent.length ? html`<p class="note">This leaves out ${listed.format(unsent.map(({ name, owed }) => `${about(owed)} ${name.replace(/^Extra/, "extra").replace(/^Savings$/, "to savings")}`))}, since that hadn't gone out when you last typed checking. Safe to spend still holds it back.</p>` : ""}
+    ${unsent.length ? html`<p class="note">This leaves out ${listed.format(unsent.map(({ name, owed }) => `${about(owed)} ${name === "Savings" ? "to savings" : name[0].toLowerCase() + name.slice(1)}`))}, since that hadn't gone out when you last typed checking. Safe to spend still holds it back.</p>` : ""}
   `
 }
 

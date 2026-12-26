@@ -2,6 +2,7 @@ import { test, mock } from "node:test"
 import assert from "node:assert/strict"
 import { Ledger } from "./ledger.js"
 import { CheckIn } from "./check_in.js"
+import { MoneyForecast } from "./money_forecast.js"
 
 // Paid $2,000 on Jan 1 and Jan 15. Rent's due the 5th, the car the 12th, the Visa minimum
 // the 8th. Everyday spending is $20 a day. Balances were last typed on Jan 1.
@@ -228,4 +229,20 @@ test("data from before balances had dates of their own still loads, and learns f
   goTo(4)
   ledger.checkIn({ accounts: { checking: 2440 } })
   assert.equal(stretch(ledger).spent, 60)
+})
+
+test("money set aside for a race isn't spending, or a way to cover a short week", () => {
+  const ledger = household({ checking: 2500, savings: 0 })
+  ledger.save("races", { name: "Spring 10K", cost: 60, on: "2027-01-14" })
+  const setAside = ledger.checklist(ledger.currentCheck()).find(({ name }) => name === "Set aside for Spring 10K")
+  ledger.markDone(setAside)
+  goTo(4)
+  ledger.checkIn({ accounts: { checking: 2500 - 60 - 60, savings: 60 } })
+  assert.equal(stretch(ledger).spent, 60)
+
+  goTo(5)
+  ledger.checkIn({ accounts: { checking: 900, savings: 60 }, done: [] })
+  const { shortfall } = new MoneyForecast(ledger)
+  assert.ok(shortfall)
+  assert.equal(shortfall.fixes.some(({ type }) => type === "saved"), false)
 })

@@ -1,7 +1,8 @@
-// Money in and money out: savings first, then the household's paychecks,
+// Money in and money out: savings and races first, then the household's paychecks,
 // fixed bills, everyday spending, and one-time windfalls.
 
 import { PaySchedule, addDays } from "./pay_schedule.js"
+import { racesSection } from "./races.js"
 import { rateOn } from "./payoff_plan.js"
 import { html, money, percent, ordinal, monthYear, shortDate, duration, isSet } from "./helpers.js"
 
@@ -11,6 +12,8 @@ export function renderBudget(ledger) {
 
   return html`
     ${savingsSection(ledger)}
+
+    ${racesSection(ledger)}
 
     ${incomesSection(ledger)}
 
@@ -50,6 +53,7 @@ export function renderBudget(ledger) {
         <div><dt>Bills + spending</dt><dd>−${money(ledger.billsTotal + ledger.spendingTotal)}</dd></div>
         <div class="sum ${ledger.leftover < 0 ? "bad" : ""}"><dt>Left for cards</dt><dd>${money(ledger.leftover)}</dd></div>
       </dl>
+      ${ledger.raceFunds.some(fund => fund.toSave > 0) ? html`<p class="note">Until your races are saved for, what they need comes out of this too.</p>` : ""}
     </section>
 
     <section>

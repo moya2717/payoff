@@ -1,6 +1,7 @@
 // The Ledger is everything you've told the app: the household's incomes,
 // savings, bills, spending budget, windfalls, credit cards, and the maintenance log
-// for the things you own (assets and their upkeep), and the closet you're selling. It also keeps your checking
+// for the things you own (assets and their upkeep), the closet you're selling, and
+// the races you're saving for. It also keeps your checking
 // and savings balances and every payment you've checked off, so following the
 // plan keeps the numbers current. It saves itself to this device and nowhere else.
 //
@@ -9,16 +10,19 @@
 import { PayoffPlan, minimumCentsFor } from "./payoff_plan.js"
 import { PaySchedule, Payroll, parseDate, firstOfMonth, addMonths, isoDate, startOfDay, daysBetween } from "./pay_schedule.js"
 import { PaycheckPlan } from "./paycheck_plan.js"
+import { RaceFund } from "./race_fund.js"
 import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
 import { paymentStatus, dueCovered, dueCoveredBy } from "./card_status.js"
 import { BADGES, newBadges, onTimeStreak, monthKey, nextMonth } from "./wins.js"
 import { SpendingPace } from "./spending_pace.js"
 import { CheckIn } from "./check_in.js"
+import { writeListing } from "./listing.js"
 import { round, isSet, sum } from "./helpers.js"
 
 const EMPTY = {
   incomes: [],
   savings: [],
+  races: [],
   debtPayment: null,
   strategy: "avalanche",
   bills: [],
@@ -64,9 +68,10 @@ export class Ledger extends EventTarget {
 
   // Savings comes out first: pay yourself, then the bills, then the cards.
   get savingsTotal() { return total(this.data.savings) }
-  // Your savings balance when you track it; otherwise what your goals say.
+  // Your savings balance when you track it, minus what's spoken for by a race;
+  // otherwise what your goals say.
   get savedSoFar() {
-    if (this.tracks("savings")) return round(Number(this.data.accounts.savings))
+    if (this.tracks("savings")) return round(Math.max(0, Number(this.data.accounts.savings) - this.raceFunds.reduce((sum, { held }) => sum + held, 0)))
     return round(this.data.savings.reduce((sum, goal) => sum + (Number(goal.saved) || 0), 0))
   }
   get knowsSavedSoFar() { return this.tracks("savings") || this.data.savings.some(goal => isSet(goal.saved)) }
@@ -93,14 +98,15 @@ export class Ledger extends EventTarget {
   // extraMonthly answers "what if I found another $100 a month?"
   // extraNow answers "what if I put $300 more toward cards just this month?"
   // charges: false answers "what if I stopped using the cards?"
+  // races: false answers "what if I weren't saving for any races?"
   // adjust adds to card balances: "what if this payment hadn't happened?"
-  plan(strategy = this.strategy, { extraMonthly = 0, extraNow = 0, charges = true, from = new Date(), adjust = {} } = {}) {
+  plan(strategy = this.strategy, { extraMonthly = 0, extraNow = 0, charges = true, races = true, from = new Date(), adjust = {} } = {}) {
     const extras = this.extraMoney(from).filter(item => !this.followsPaychecks || !item.paycheck)
     if (extraNow > 0) extras.push({ on: firstOfMonth(from), amount: extraNow })
 
     return new PayoffPlan({
       ...this.#cardsAsOf(from, adjust),
-      monthlyPayment: this.followsPaychecks ? index => this.#cardMoneyIn(addMonths(from, index)) + extraMonthly : this.debtPayment + extraMonthly,
+      monthlyPayment: index => this.#cardBudgetIn(addMonths(from, index), { races }) + extraMonthly,
       strategy,
       extras,
       charges,
@@ -123,6 +129,14 @@ export class Ledger extends EventTarget {
     }
   }
 
+  // What a month has for cards, after races take theirs. An amount you picked
+  // yourself stays put.
+  #cardBudgetIn(month, { races }) {
+    if (this.followsPaychecks) return this.#cardMoneyIn(month) + (races ? 0 : this.#racesIn(month))
+    if (isSet(this.data.debtPayment)) return this.debtPayment
+    return Math.max(0, round(this.leftover - (races ? this.#racesIn(month) : 0)))
+  }
+
   // What a month's paychecks can really send to cards: money one month holds for
   // the next one's bills counts in the month it's needed, not twice.
   #cardMoneyIn(month) {
@@ -132,11 +146,11 @@ export class Ledger extends EventTarget {
 
   // Paycheck math repeats a lot while planning, so remember it until data changes.
   #remembered = new Map()
-  #paychecksIn(month) {
-    const key = monthKey(month)
-    if (!this.#remembered.has(key)) this.#remembered.set(key, this.paychecks(month))
+  #remember(key, work) {
+    if (!this.#remembered.has(key)) this.#remembered.set(key, work())
     return this.#remembered.get(key)
   }
+  #paychecksIn(month) { return this.#remember(monthKey(month), () => this.paychecks(month)) }
 
   minimumsOnlyPlan(from = new Date()) {
     return new PayoffPlan({ ...this.#cardsAsOf(from), monthlyPayment: 0, rollover: false })
@@ -165,6 +179,7 @@ export class Ledger extends EventTarget {
       cards: this.data.cards,
       spendingTotal: this.spendingTotal,
       savingsTotal: this.savingsTotal,
+      setAsides: this.#setAsides,
       paidCardIds: this.data.payments.filter(p => CARD_PAYMENTS.includes(p.type)).map(p => p.refId),
       paid: new Map(this.data.payments.filter(p => ["bill", "card", "pastdue"].includes(p.type)).map(p => [p.key, p.amount])),
       catchUps: this.#catchUps()
@@ -243,6 +258,7 @@ export class Ledger extends EventTarget {
         item
       })),
       check.saving > 0 && { key: `savings:${payday}`, type: "savings", name: "Savings", amount: check.saving },
+      ...check.setAsides.map(({ key, refId, name, amount }) => ({ key, type: "savings", refId, name, amount })),
       ...this.#extraSteps(check)
     ].filter(Boolean)
 
@@ -482,6 +498,74 @@ export class Ledger extends EventTarget {
     return { start, current: this.debtTotal, paid, percent: start > 0 ? paid / start * 100 : 0 }
   }
 
+  // Races and competitions, soonest first
+
+  get raceFunds() {
+    return this.#remember("races", () => this.data.races.map(race => new RaceFund(race, {
+      payments: this.data.payments.filter(({ key }) => key.startsWith(`race:${race.id}:`)),
+      expenses: this.#raceExpenses(race),
+      paydays: this.#paydaysUntil(parseDate(race.on))
+    })).sort((a, b) => a.on - b.on))
+  }
+
+  raceFund(id) { return this.raceFunds.find(({ race }) => race.id === id) }
+
+  // The cost comes from your expense log, never a copy of it, so changing or
+  // deleting an expense changes the fund with it.
+  #raceExpenses({ id }) { return this.data.upkeep.filter(entry => entry.raceId === id) }
+
+  // What each paycheck sets aside: what you've ticked off, then what's still to come.
+  get #setAsides() {
+    return this.#remember("set-asides", () => [
+      ...this.data.payments.filter(({ key }) => key.startsWith("race:")).map(({ check, ...payment }) => ({ ...payment, payday: check })),
+      ...this.raceFunds.flatMap(fund => fund.shares)
+    ])
+  }
+
+  #racesIn(month) { return total(this.#setAsides.filter(({ payday }) => payday.startsWith(monthKey(month)))) }
+
+  // From the paycheck you're living on. Until we know your paydays, the first of
+  // each month stands in for them.
+  #paydaysUntil(last, now = new Date()) {
+    const days = []
+    for (let month = addMonths(now, -1); month <= last; month = addMonths(month, 1)) {
+      days.push(...this.payroll.isDated ? this.payroll.paydaysIn(month).map(({ on }) => on) : [month])
+    }
+    const current = days.filter(day => day <= now).at(-1)
+    return days.filter(day => day >= (current ?? now))
+  }
+
+  // What saving for races does to your plan: days later, and interest added.
+  get raceImpact() { return difference(this.plan(), this.plan(this.strategy, { races: false })) }
+
+  // The first paycheck a race leaves short, even with the ones before it helping
+  // out. A shortage that was there without the race isn't the race's doing.
+  get raceShortfall() {
+    const last = this.raceFunds.at(-1)?.on
+    const paydays = last && this.payroll.isDated ? this.#paydaysUntil(last).filter(day => day < last) : []
+    let [left, races] = [0, 0]
+    for (const payday of paydays) {
+      const check = this.#paychecksIn(payday).checks.find(check => +check.payday === +payday)
+      races = round(races + total(check.setAsides))
+      left = round(Math.max(left + check.leftover - total(this.#extrasPaid(check)), -races))
+      if (left < 0) return { payday, short: -left }
+    }
+    return null
+  }
+
+  // Paid with a card since your last check-in, while the money waits in savings.
+  raceMoneyOnCards({ race, saved }) {
+    const charged = this.#raceExpenses(race).filter(entry => entry.applied?.card > 0 && !this.#foldedIn(entry))
+    return Math.min(saved, total(charged))
+  }
+
+  // A new race starts with the next paycheck if this one has nothing left over, or
+  // it's already on a card.
+  #raceStart() {
+    const check = this.payroll.isDated && this.currentCheck()
+    return check && check.spare + total(check.extras) <= 0 ? isoDate(check.until) : null
+  }
+
   // Closet for cash: clothes to sell, and what they sold for.
 
   // An item inside a bundle sells with it, so only the bundle is listed.
@@ -516,8 +600,32 @@ export class Ledger extends EventTarget {
     if (item) this.save("closet", { id: item.id, photos: item.photos.filter(photo => photo !== id) })
   }
 
-  // A bundle without a photo borrows one from what's inside.
-  coverOf(item) { return item.photos?.[0] ?? this.contents(item).find(inside => inside.photos?.length)?.photos[0] }
+  // A bundle's own photos, then those of what's inside.
+  photosOf(item) { return [item, ...this.contents(item)].flatMap(({ photos }) => photos ?? []) }
+  coverOf(item) { return this.photosOf(item)[0] }
+
+  // The words for selling an item: yours if you changed them, or else the app's,
+  // which keep up with the item. If it changed after you wrote yours, outdated says so.
+  listing(item) {
+    const written = writeListing(item, { contents: this.contents(item), pieces: this.pieces(item) })
+    return {
+      written,
+      title: item.title || written.title,
+      description: item.description || written.description,
+      outdated: Object.keys(written).some(words => item[words] && item.written?.[words] !== written[words])
+    }
+  }
+
+  // Words you didn't change aren't kept, so they never go stale.
+  saveListing({ title, description, ...details }) {
+    const { written } = this.listing({ ...this.find("closet", details.id), ...details })
+    return this.save("closet", {
+      ...details,
+      title: title === written.title ? "" : title,
+      description: description === written.description ? "" : description,
+      written
+    })
+  }
 
   // The card a sale's money goes to next.
   get saleCard() {
@@ -632,9 +740,11 @@ export class Ledger extends EventTarget {
   // Undone only if a check-in hasn't already folded it into your balances.
   #unspend(entry) {
     const { applied } = entry
-    if (applied && !(this.data.typedAt[accountOf(entry)] >= applied.at)) this.#apply(applied, applied.cardId, -1)
+    if (applied && !this.#foldedIn(entry)) this.#apply(applied, applied.cardId, -1)
     delete entry.applied
   }
+
+  #foldedIn(entry) { return this.data.typedAt[accountOf(entry)] >= entry.applied.at }
 
   #sinceTyped(entry) {
     const date = parseDate(entry.date)
@@ -767,6 +877,8 @@ export class Ledger extends EventTarget {
 
   save(kind, attributes) {
     const existing = attributes.id && this.find(kind, attributes.id)
+    if (!existing && kind === "races") attributes = { ...attributes, startsOn: this.#raceStart() }
+    if (kind === "upkeep" && attributes.raceId && !attributes.assetId) attributes = { ...attributes, assetId: this.#racesThing().id }
     if (existing && kind === "upkeep") this.#unspend(existing)
     if (!existing && kind === "cards") this.#shiftStart(Number(attributes.balance) || 0)
     if (kind === "cards") attributes = { ...attributes, ...this.#aboutLastPayment(existing, { ...existing, ...attributes }) }
@@ -786,6 +898,12 @@ export class Ledger extends EventTarget {
     if (!checkIn || !(id in checkIn.balances)) return
     checkIn.stretches([]).forEach(stretch => this.#learn(stretch))
     this.#noteTyped(id)
+  }
+
+  // What races cost shows up with everything else you track.
+  #racesThing() {
+    const about = { name: "Races & competitions", category: "hobby" }
+    return this.data.assets.find(({ name }) => name === about.name) ?? this.save("assets", about)
   }
 
   // When you type in a different last payment: the minimum it had to meet. If its

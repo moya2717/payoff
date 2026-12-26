@@ -235,7 +235,7 @@ button, .button {
 .field small { margin-top: 4px; }
 .field.inline > span { color: var(--muted); }
 
-input {
+input, textarea {
   width: 100%;
   padding: 11px 12px;
   border: 0.5px solid var(--separator);
@@ -254,7 +254,8 @@ input[type="date"], input[type="month"] { min-height: 46px; -webkit-appearance: 
 .fields .note { margin: -8px 0 0; }
 .whatif { margin: 12px 0 0; }
 
-input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+textarea { display: block; resize: vertical; field-sizing: content; min-height: 120px; line-height: 1.35; }
+input:focus, textarea:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
 
 dialog {
   width: 100%;
@@ -599,9 +600,16 @@ form[data-kind="odds"] .fields { grid-template-columns: 1fr 1fr; align-items: st
 
 /* Closet for cash */
 
-.sell { flex: none; padding: 7px 16px; border: none; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 15px; font-weight: 600; }
+.selling { flex: none; display: grid; gap: 8px; }
+.selling button { padding: 7px 16px; border: none; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 15px; font-weight: 600; }
+.selling .quiet { background: var(--background); color: var(--blue); }
 .added { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 15px; }
-form[data-kind="sale"] header h2 { text-transform: none; }
+form[data-kind="sale"] header h2, form[data-kind="listing"] header h2 { text-transform: none; }
+form[data-kind="listing"] .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+form[data-kind="listing"] .fields > * { grid-column: 1 / -1; }
+form[data-kind="listing"] label:has([name="brand"]), form[data-kind="listing"] label:has([name="size"]) { grid-column: auto; }
+.words > span { display: flex; justify-content: space-between; }
+.words .link { font-size: 15px; }
 .cover { flex: none; width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
 .field:has(.photos) { min-width: 0; } /* a long row of photos scrolls; it doesn't stretch the form */
 .photos { display: flex; gap: 8px; overflow-x: auto; }
@@ -619,3 +627,7 @@ form[data-kind="sale"] header h2 { text-transform: none; }
 .picks span { flex: 1; }
 .picks small { margin: 0; }
 input[type="checkbox"] { flex: none; width: 22px; height: 22px; accent-color: var(--solid); }
+
+/* Races and competitions */
+
+.row small + .meter { margin: 6px 0 4px; }

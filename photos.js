@@ -91,6 +91,16 @@ export class Photos {
     return this.#urls.get(key)
   }
 
+  // Full photos as files, to share or save. Skips any that aren't on this phone.
+  async files(ids, name) {
+    const files = []
+    for (const id of ids) {
+      const photo = await this.find(id)
+      if (photo) files.push(new File([photo.full], `${name}-${files.length + 1}.jpg`, { type: "image/jpeg" }))
+    }
+    return files
+  }
+
   // The small squares as bytes, for the printed list: a Map of id → Uint8Array.
   async squares(ids) {
     const squares = new Map()
