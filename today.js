@@ -2,7 +2,7 @@
 // debt-free date, the money forecast (running out counts as urgent), what's safe to
 // spend, and what this paycheck still has to pay.
 
-import { html, money, monthYear, shortDate, weekdayDate, duration } from "./helpers.js"
+import { html, money, monthYear, shortDate, weekdayDate, duration, whole } from "./helpers.js"
 import { emptyState, thisMonth } from "./plan.js"
 import { renderCheck, paydaysNeeded, howToCheckOff } from "./paychecks.js"
 import { MoneyForecast } from "./money_forecast.js"
@@ -77,9 +77,9 @@ function hero(plan, ledger) {
       <p class="eyebrow">Debt-free by</p>
       <h2>${monthYear(plan.debtFreeOn)}</h2>
       <dl class="stats">
-        <div><dt>Debt</dt><dd>${money(ledger.debtTotal, { whole: true })}</dd></div>
+        <div><dt>Debt</dt><dd>${whole(ledger.debtTotal)}</dd></div>
         <div><dt>Time</dt><dd>${duration(plan.monthsToFreedom)}</dd></div>
-        <div><dt>Interest</dt><dd>${money(plan.totalInterest, { whole: true })}</dd></div>
+        <div><dt>Interest</dt><dd>${whole(plan.totalInterest)}</dd></div>
       </dl>
       ${progress(ledger)}
       ${winsLine(ledger)}
@@ -95,7 +95,7 @@ function progress(ledger) {
   return html`
     <div class="progress">
       <div class="meter" role="progressbar" aria-valuenow="${Math.round(done)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${Math.min(100, done)}%"></span></div>
-      <small><strong>${money(paid, { whole: true })} paid off</strong> · ${Math.floor(done)}% of ${money(start, { whole: true })}</small>
+      <small><strong>${whole(paid)} paid off</strong> · ${Math.floor(done)}% of ${whole(start)}</small>
     </div>
   `
 }

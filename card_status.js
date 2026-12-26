@@ -7,7 +7,7 @@
 // costs a late fee, and the clock matters: 30 days late, most issuers report it
 // to the credit bureaus. 60 days late, many switch the card to a penalty APR.
 
-import { minimumCentsFor } from "./payoff_plan.js"
+import { minimumFor } from "./payoff_plan.js"
 import { dayInMonth, firstOfMonth, addMonths, addDays, startOfDay, parseDate, daysBetween } from "./pay_schedule.js"
 import { round } from "./helpers.js"
 
@@ -21,7 +21,7 @@ export function paymentStatus(card, now = new Date()) {
   if (!card.dueDay || balance <= 0) return null
 
   const today = startOfDay(now)
-  const minimum = minimumCentsFor(card) / 100
+  const minimum = minimumFor(card)
   const next = dueOnOrAfter(card.dueDay, today)
   const last = parseDate(card.lastPaymentOn)
   const lastAmount = Number(card.lastPaymentAmount) || 0

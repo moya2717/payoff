@@ -12,7 +12,7 @@
 
 import { addDays, addMonths, startOfDay, daysBetween } from "./pay_schedule.js"
 import { isOptional } from "./check_in.js"
-import { round } from "./helpers.js"
+import { round, sum } from "./helpers.js"
 
 const DAYS = 14
 const SOON = 3 // days after payday to still expect savings and extra payments to go out
@@ -56,7 +56,7 @@ export class MoneyForecast {
 
   // Everything that goes out before the next paycheck, for when we don't know your balance.
   get dueBeforePayday() {
-    const total = round(this.moves.filter(({ on, amount }) => on < this.nextPayday && amount < 0).reduce((sum, { amount }) => sum - amount, 0))
+    const total = -sum(this.moves.filter(({ on, amount }) => on < this.nextPayday && amount < 0), "amount")
     return { payday: this.nextPayday, total }
   }
 
@@ -106,7 +106,7 @@ export class MoneyForecast {
       const spending = i === 0 ? 0 : round(this.pace.after(this.age + i) - this.pace.after(this.age + i - 1))
       if (!this.knowsBalance) return { on, moves, spending, balance: null }
 
-      settled = round(settled + moves.reduce((sum, { amount }) => sum + amount, 0))
+      settled = round(settled + sum(moves, "amount"))
       const balance = round(settled - this.pace.after(this.age + i))
       const give = this.pace.give(this.age + i)
       return { on, moves, spending, balance, low: round(balance - give), high: round(balance + give) }
@@ -127,7 +127,7 @@ export class MoneyForecast {
   #fixesFor({ on: date, balance }) {
     const optional = type => {
       const moves = this.moves.filter(move => move.type === type && move.on <= date)
-      return { type, cards: [...new Set(moves.map(({ card }) => card))], amount: moves.reduce((sum, { amount }) => sum - amount, 0) }
+      return { type, cards: [...new Set(moves.map(({ card }) => card))], amount: -sum(moves, "amount") }
     }
     const sources = [optional("extra"), optional("savings"), { type: "saved", amount: this.ledger.tracks("savings") ? this.ledger.savedSoFar : 0 }]
 

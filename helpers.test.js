@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { typeDate, parseTypedDate, parseTypedMonth, showDate, showMonth, parseNumber } from "./helpers.js"
+import { typeDate, parseTypedDate, parseTypedMonth, showDate, showMonth, parseNumber, sum, plural } from "./helpers.js"
 
 test("adds slashes as you type a date", () => {
   assert.equal(typeDate("1"), "1")
@@ -49,4 +49,15 @@ test("reads money however you type it", () => {
   assert.equal(parseNumber("24.99%"), 24.99)
   assert.equal(parseNumber(""), null)
   assert.equal(parseNumber("abc"), null)
+})
+
+test("sums add up a field, or what a function says each record is worth", () => {
+  const items = [{ price: "10.10", count: 1 }, { price: 20.2, count: 2 }, {}]
+
+  assert.equal(sum(items, "price"), 30.3)
+  assert.equal(sum(items, ({ price, count }) => price * count), 50.5)
+})
+
+test("counts read like words", () => {
+  assert.deepEqual([plural(1, "day"), plural(2, "day"), plural(0, "entry", "entries")], ["1 day", "2 days", "0 entries"])
 })

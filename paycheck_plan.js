@@ -6,7 +6,7 @@
 // whatever a check has left over goes to the focus card, unless a check coming up soon
 // will be short. Then this one holds back just enough to cover it.
 
-import { minimumCentsFor } from "./payoff_plan.js"
+import { minimumFor } from "./payoff_plan.js"
 import { dayInMonth, firstOfMonth, addMonths, daysBetween, isoDate } from "./pay_schedule.js"
 import { round, sum } from "./helpers.js"
 
@@ -38,11 +38,11 @@ export class PaycheckPlan {
 
   get isEmpty() { return this.checks.length === 0 }
 
-  get #sent() { return this.checks.reduce((sum, check) => sum + check.send, 0) }
+  get #sent() { return sum(this.checks, "send") }
 
   // What this month's paychecks leave for credit cards, minimums included,
   // before anything is held for next month (or was held from last month).
-  get cardMoney() { return round(this.checks.reduce((sum, check) => sum + check.forCards, 0)) }
+  get cardMoney() { return sum(this.checks, "forCards") }
 
   #checksIn(month) {
     const paydays = this.payroll.paydaysIn(month)
@@ -60,7 +60,7 @@ export class PaycheckPlan {
       }
       const items = [
         ...this.bills.flatMap(bill => this.#dueIn(bill, payday, until, isFirst).map(due => item("bill", bill, due, Number(bill.amount) || 0))),
-        ...this.cards.flatMap(card => this.#dueIn(card, payday, until, isFirst).map(due => item("card", card, due, minimumCentsFor(card) / 100)))
+        ...this.cards.flatMap(card => this.#dueIn(card, payday, until, isFirst).map(due => item("card", card, due, minimumFor(card))))
       ].sort(byDueDate)
 
       for (const catchUp of this.catchUps) {
@@ -71,8 +71,8 @@ export class PaycheckPlan {
       const spending = round(this.spendingTotal * days * 12 / 365)
       const saving = round(this.savingsTotal * days * 12 / 365)
       const setAsides = this.setAsides.filter(setAside => setAside.payday === isoDate(payday))
-      const bills = items.filter(item => item.kind === "bill").reduce((sum, item) => sum + item.amount, 0)
-      const minimums = items.filter(item => item.kind !== "bill").reduce((sum, item) => sum + item.amount, 0)
+      const bills = sum(items.filter(item => item.kind === "bill"), "amount")
+      const minimums = sum(items.filter(item => item.kind !== "bill"), "amount")
       const forCards = round(amount - saving - sum(setAsides, "amount") - bills - spending)
 
       return { payday, until, days, amount, sources, items, saving, setAsides, spending, forCards, leftover: round(forCards - minimums) }

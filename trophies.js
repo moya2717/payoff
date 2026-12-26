@@ -2,7 +2,7 @@
 // streak, and a one-screen monthly recap. All of it comes from things you
 // already do, so it takes no extra time.
 
-import { html, money, monthYear, fullDate } from "./helpers.js"
+import { html, money, monthYear, fullDate, whole, plural, longMonth, sum } from "./helpers.js"
 import { parseDate } from "./pay_schedule.js"
 
 // How much of the credit line a card is using, on its way down to 0%.
@@ -17,7 +17,7 @@ export function creditGauge(card) {
     const level = used > 75 ? "bad" : used > 30 ? "warn" : "good"
     return html`
       <div class="gauge ${level}" role="meter" aria-label="${card.name}: credit used" aria-valuenow="${Math.round(used)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${used}%"></span></div>
-      <small class="gauge-label ${level}">${Math.round(used)}% of ${money(limit, { whole: true })} limit used${used > 30 ? ` · under 30% helps your score` : ""}</small>
+      <small class="gauge-label ${level}">${Math.round(used)}% of ${whole(limit)} limit used${used > 30 ? ` · under 30% helps your score` : ""}</small>
     `
   }
 
@@ -33,18 +33,18 @@ export function creditGauge(card) {
 export function overallGauge(cards) {
   const withLimits = cards.filter(card => Number(card.creditLimit) > 0)
   if (withLimits.length === 0) return ""
-  const limit = withLimits.reduce((sum, card) => sum + Number(card.creditLimit), 0)
-  const used = Math.min(100, withLimits.reduce((sum, card) => sum + (Number(card.balance) || 0), 0) / limit * 100)
+  const limit = sum(withLimits, "creditLimit")
+  const used = Math.min(100, sum(withLimits, "balance") / limit * 100)
   const level = used > 75 ? "bad" : used > 30 ? "warn" : "good"
   return html`
     <div class="gauge ${level}" role="meter" aria-label="Total credit used" aria-valuenow="${Math.round(used)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${used}%"></span></div>
-    <small class="gauge-label">${Math.round(used)}% of ${money(limit, { whole: true })} total credit used</small>
+    <small class="gauge-label">${Math.round(used)}% of ${whole(limit)} total credit used</small>
   `
 }
 
 // The Plan tab's "current boss": your focus card.
 export function bossPanel(plan) {
-  const boss = plan.focusIn(0) ?? plan.topPriority
+  const boss = plan.focus
   if (!boss) return ""
   const defeatOn = plan.payoffDateFor(boss.id)
 
@@ -70,7 +70,7 @@ export function winsLine(ledger) {
 
   return html`
     <div class="wins">
-      ${current > 0 ? html`<span>🔥 ${current} ${current === 1 ? "month" : "months"} on time</span>` : ""}
+      ${current > 0 ? html`<span>🔥 ${plural(current, "month")} on time</span>` : ""}
       <a href="#cards" data-action="tab" data-tab="cards">🏅 ${earned}/${ledger.badges.length} badges</a>
       <button class="link" data-action="recap">This month →</button>
     </div>
@@ -96,7 +96,7 @@ export function trophyShelf(ledger) {
           ${defeated.map(card => html`
             <li class="row" data-action="edit" data-kind="cards" data-id="${card.id}">
               <div class="grow"><strong>⚔️ ${card.name}</strong><small>Defeated ${fullDate(parseDate(card.paidOffOn))}</small></div>
-              <span class="amount">${money(card.startBalance, { whole: true })}</span>
+              <span class="amount">${whole(card.startBalance)}</span>
             </li>`)}
         </ul>` : ""}
       <ul class="badges">
@@ -116,7 +116,7 @@ export function renderRecap(recap, { isCurrent }) {
   const headline = recap.defeated.length
     ? `A boss went down! 🏆`
     : recap.debtDown > 0
-      ? `Debt down ${money(recap.debtDown, { whole: true })} 📉`
+      ? `Debt down ${whole(recap.debtDown)} 📉`
       : recap.payments > 0 ? "Every payment counts 💪" : "A fresh start"
 
   return html`
@@ -129,27 +129,24 @@ export function renderRecap(recap, { isCurrent }) {
 
       <div class="recap-hero">
         <p class="eyebrow">${headline}</p>
-        <h2>${money(recap.paid, { whole: true })}</h2>
+        <h2>${whole(recap.paid)}</h2>
         <small>paid toward your cards</small>
       </div>
 
       <dl class="recap-stats">
-        <div><dt>Debt ${recap.debtDown < 0 ? "up" : "down"}</dt><dd>${recap.debtDown === null ? "—" : money(Math.abs(recap.debtDown), { whole: true })}</dd></div>
+        <div><dt>Debt ${recap.debtDown < 0 ? "up" : "down"}</dt><dd>${recap.debtDown === null ? "—" : whole(Math.abs(recap.debtDown))}</dd></div>
         <div><dt>Days closer</dt><dd>⏩ ${recap.days}</dd></div>
-        <div><dt>Interest dodged</dt><dd>${money(recap.interest, { whole: true })}</dd></div>
+        <div><dt>Interest dodged</dt><dd>${whole(recap.interest)}</dd></div>
         <div><dt>Streak</dt><dd>🔥 ${recap.streak}</dd></div>
       </dl>
 
-      ${recap.defeated.map(card => html`<p class="recap-line">⚔️ <strong>${card.name}</strong> defeated. ${money(card.startBalance, { whole: true })} gone for good.</p>`)}
+      ${recap.defeated.map(card => html`<p class="recap-line">⚔️ <strong>${card.name}</strong> defeated. ${whole(card.startBalance)} gone for good.</p>`)}
       ${recap.badges.length ? html`<p class="recap-line">${recap.badges.map(badge => html`<span class="chip">${badge.emoji} ${badge.name}</span>`)}</p>` : ""}
-      <p class="recap-line">${recap.stillLate ? `⚠️ ${recap.stillLate} missed ${recap.stillLate === 1 ? "payment" : "payments"} still to catch up. It's first on your current paycheck.` : recap.missed ? `${recap.missed} missed ${recap.missed === 1 ? "payment" : "payments"}, caught up. Next month's a clean slate.` : "✓ No missed payments."}</p>
+      <p class="recap-line">${recap.stillLate ? `⚠️ ${plural(recap.stillLate, "missed payment")} still to catch up. It's first on your current paycheck.` : recap.missed ? `${plural(recap.missed, "missed payment")}, caught up. Next month's a clean slate.` : "✓ No missed payments."}</p>
 
       <button type="button" class="primary wide" data-action="close-dialog">${recap.paid > 0 ? "Nice!" : "Let's go"}</button>
     </form>
   `
 }
 
-function monthName(key) {
-  const [year, month] = key.split("-").map(Number)
-  return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "long" })
-}
+function monthName(key) { return longMonth(parseDate(`${key}-01`)) }

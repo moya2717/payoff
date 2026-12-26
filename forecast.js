@@ -1,9 +1,9 @@
 // The money forecast: how low checking gets before payday, a line of where it's
 // heading, and what your balances say about your spending. Tap a day to see why.
 
-import { html, money, shortDate, weekdayDate } from "./helpers.js"
+import { html, money, whole, plural, shortDate, weekdayDate } from "./helpers.js"
 import { balanceLine } from "./charts.js"
-import { daysBetween } from "./pay_schedule.js"
+import { daysBetween, parseDate } from "./pay_schedule.js"
 
 const ENOUGH_DAYS = 21 // before we'll say what lands on a card in a month
 const WORTH_SAYING = 25
@@ -83,7 +83,7 @@ function basis({ pace, age, spentSince, unticked, unsent }) {
       ? `Counts on ${about(perDay)} a day of everyday spending, from ${plural(days, "day")} of your balances${budget ? ` and your ${about(budget)} budget` : ""}.`
       : `Counts on your budget of ${about(budget)} a day for everyday spending. Update your balances now and then, and it learns what you really spend.`}
       ${age > 0 ? `${about(spentSince)} is already taken off for the ${age === 1 ? "day" : `${age} days`} since you typed checking.` : ""}
-      ${latest ? `The last forecast was ${about(missed)} off after ${plural(daysBetween(new Date(`${latest.from}T00:00`), new Date(`${latest.on}T00:00`)), "day")}.` : ""}</p>
+      ${latest ? `The last forecast was ${about(missed)} off after ${plural(daysBetween(parseDate(latest.from), parseDate(latest.on)), "day")}.` : ""}</p>
     ${unticked ? html`<p class="note">This counts your ${shortDate(unticked.due)} paycheck, which isn't ticked off yet.</p>` : ""}
     ${unsent.length ? html`<p class="note">This leaves out ${listed.format(unsent.map(({ name, owed }) => `${about(owed)} ${name === "Savings" ? "to savings" : name[0].toLowerCase() + name.slice(1)}`))}, since that hadn't gone out when you last typed checking. Safe to spend still holds it back.</p>` : ""}
   `
@@ -102,5 +102,4 @@ function newCharges(ledger) {
   })
 }
 
-function plural(count, thing) { return `${count} ${thing}${count === 1 ? "" : "s"}` }
-function about(amount) { return money(Math.round(amount) || 0, { whole: true }) }
+function about(amount) { return whole(Math.round(amount) || 0) }

@@ -20,17 +20,21 @@ export function html(strings, ...values) {
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
 const wholeDollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })
 
-export function money(amount, { whole = false } = {}) {
-  return (whole ? wholeDollars : dollars).format(Number(amount) || 0)
-}
+// $1,234.50, or $1,235 when cents don't matter.
+export function money(amount) { return dollars.format(Number(amount) || 0) }
+export function whole(amount) { return wholeDollars.format(Number(amount) || 0) }
 
 // $290, but $87.50: cents only when there are some.
-export function brief(amount) { return money(amount, { whole: Number.isInteger(amount) }) }
+export function brief(amount) { return Number.isInteger(amount) ? whole(amount) : money(amount) }
 
 // Dollars to the nearest cent, so sums never drift.
 export function round(dollars) { return Math.round(dollars * 100) / 100 }
 
-export function sum(records, field) { return round(records.reduce((total, record) => total + (Number(record[field]) || 0), 0)) }
+// Adds up a field, or whatever a function says each record is worth.
+export function sum(records, field) {
+  const worth = typeof field === "function" ? field : record => record[field]
+  return round(records.reduce((total, record) => total + (Number(worth(record)) || 0), 0))
+}
 
 // Zero is an answer; blank isn't.
 export function isSet(value) { return value !== null && value !== undefined && value !== "" }
@@ -39,22 +43,31 @@ export function percent(rate) {
   return `${(Number(rate) || 0).toFixed(2).replace(/\.?0+$/, "")}%`
 }
 
-export function monthYear(date) {
-  return date ? date.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "Never"
+// Each format is set up once, because that's slow and a screen shows a lot of dates. A
+// format keeps the time zone it started in, so the day goes in as UTC and never shifts.
+function dateFormat(options) {
+  const { format } = new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" })
+  return date => format(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
 }
+const monthAndYear = dateFormat({ month: "short", year: "numeric" })
+const dayMonthYear = dateFormat({ month: "short", day: "numeric", year: "numeric" })
 
-export function shortDate(date) { return date.toLocaleDateString("en-US", { month: "short", day: "numeric" }) }
-export function weekdayDate(date) { return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) }
-export function fullDate(date) { return date ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "" }
+export const shortDate = dateFormat({ month: "short", day: "numeric" })
+export const weekdayDate = dateFormat({ weekday: "short", month: "short", day: "numeric" })
+export const shortMonth = dateFormat({ month: "short" })
+export const longMonth = dateFormat({ month: "long" })
+export const longMonthYear = dateFormat({ month: "long", year: "numeric" })
+export function monthYear(date) { return date ? monthAndYear(date) : "Never" }
+export function fullDate(date) { return date ? dayMonthYear(date) : "" }
+
+// "1 day", "2 days", "3 entries".
+export function plural(count, one, many = `${one}s`) { return `${count} ${count === 1 ? one : many}` }
 
 export function duration(months) {
   if (months === Infinity) return "50+ years"
   const years = Math.floor(months / 12)
   const rest = months % 12
-  const parts = []
-  if (years) parts.push(`${years} yr${years === 1 ? "" : "s"}`)
-  if (rest || !years) parts.push(`${rest} mo${rest === 1 ? "" : "s"}`)
-  return parts.join(" ")
+  return [years && plural(years, "yr"), (rest || !years) && plural(rest, "mo")].filter(Boolean).join(" ")
 }
 
 export function ordinal(day) {

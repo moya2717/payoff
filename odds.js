@@ -2,7 +2,7 @@
 
 import { OddsEngine, surprisesInLog } from "./odds_engine.js"
 import { STRATEGIES } from "./payoff_plan.js"
-import { html, money, monthYear } from "./helpers.js"
+import { html, monthYear, whole } from "./helpers.js"
 
 const SURE = "over 99%"
 
@@ -113,4 +113,3 @@ function chance(share) {
 
 function midSentence(text) { return text[0].toLowerCase() + text.slice(1) }
 function every(months) { return months === 1 ? "month" : `${months} months` }
-function whole(amount) { return money(amount, { whole: true }) }

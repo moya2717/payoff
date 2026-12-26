@@ -1,14 +1,15 @@
 // Your credit cards, with the details that drive the plan.
 
-import { minimumCentsFor } from "./payoff_plan.js"
-import { html, money, percent, ordinal, monthYear, shortDate, weekdayDate } from "./helpers.js"
+import { minimumFor } from "./payoff_plan.js"
+import { html, money, percent, ordinal, monthYear, shortDate, weekdayDate, whole } from "./helpers.js"
 import { DEFAULT_LATE_FEE } from "./card_status.js"
+import { parseDate } from "./pay_schedule.js"
 import { creditGauge, overallGauge, trophyShelf } from "./trophies.js"
 
 export function renderCards(ledger) {
   const cards = [...ledger.bosses].sort((a, b) => (Number(b.apr) || 0) - (Number(a.apr) || 0))
   const plan = ledger.debtTotal > 0 ? ledger.plan() : null
-  const boss = plan && (plan.focusIn(0) ?? plan.topPriority)
+  const boss = plan?.focus
 
   return html`
     <section class="summary">
@@ -64,7 +65,7 @@ function checkIn(ledger) {
 }
 
 function card(card, status, isBoss) {
-  const minimum = minimumCentsFor(card) / 100
+  const minimum = minimumFor(card)
   const details = [
     `${percent(card.apr)} APR`,
     `min ${money(minimum)}${card.minimumPayment ? "" : " (est.)"}`,
@@ -77,7 +78,7 @@ function card(card, status, isBoss) {
         <strong>${card.name}</strong>${isBoss ? html`<span class="badge">Current boss</span>` : ""}
         <small>${details}</small>
         ${dueLine(status)}
-        ${card.promoEndsOn ? html`<small class="promo">${percent(card.promoApr)} promo until ${monthYear(new Date(`${card.promoEndsOn}T00:00:00`))}</small>` : ""}
+        ${card.promoEndsOn ? html`<small class="promo">${percent(card.promoApr)} promo until ${monthYear(parseDate(card.promoEndsOn))}</small>` : ""}
         ${creditGauge(card)}
       </div>
       <span class="amount">${money(card.balance)}</span>
@@ -101,7 +102,7 @@ export function dueLine(status) {
 
 // What a missed payment means, and how to limit the damage.
 export function lateAdvice(card, status) {
-  const fee = card.lateFee ? money(status.fees) : `about ${money(status.missed.length * DEFAULT_LATE_FEE, { whole: true })}`
+  const fee = card.lateFee ? money(status.fees) : `about ${whole(status.missed.length * DEFAULT_LATE_FEE)}`
   const owed = html`Pay <strong>${money(status.payNow)}</strong> now (${money(status.pastDue)} past due + ${fee} in late fees).`
 
   if (status.daysLate < 30) {

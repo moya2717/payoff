@@ -15,7 +15,7 @@
 // When a card is paid off, its minimum rolls into the extra pot automatically,
 // because the monthly total stays the same. That's what makes it snowball.
 
-import { parseDate, firstOfMonth, addMonths } from "./pay_schedule.js"
+import { parseDate, firstOfMonth, addMonths, monthsBetween } from "./pay_schedule.js"
 
 export const STRATEGIES = {
   avalanche: {
@@ -92,6 +92,9 @@ export class PayoffPlan {
     const ranked = this.cards.map(card => ({ card, cents: toCents(card.balance), rate: rateOn(card, this.startOn) }))
     return ranked.sort(STRATEGIES[this.strategy].compare)[0]?.card ?? null
   }
+
+  // Where extra money goes: this month's focus card, or else the next in line.
+  get focus() { return this.focusIn(0) ?? this.topPriority }
 
   payoffMonthFor(cardId) { return this.payoffs.get(cardId) }
   payoffDateFor(cardId) {
@@ -222,6 +225,8 @@ export function minimumCentsFor(card) {
   return Math.min(balance, Math.max(2500, Math.round(balance * 0.01) + interest))
 }
 
+export function minimumFor(card) { return minimumCentsFor(card) / 100 }
+
 export function rateOn(card, date) {
   const promoEnd = promoEndFor(card)
   return promoEnd && date < promoEnd ? Number(card.promoApr) || 0 : Number(card.apr) || 0
@@ -239,7 +244,7 @@ function isPromoFinalMonth(card, date) {
 function extrasByMonth(extras, startOn) {
   const byMonth = new Map()
   for (const { on, amount } of extras) {
-    const index = (on.getFullYear() - startOn.getFullYear()) * 12 + on.getMonth() - startOn.getMonth()
+    const index = monthsBetween(startOn, on)
     if (index >= 0) byMonth.set(index, (byMonth.get(index) ?? 0) + toCents(amount))
   }
   return byMonth

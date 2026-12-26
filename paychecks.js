@@ -4,7 +4,7 @@
 // the check you're living on; this screen has every month's.
 
 import { addMonths, firstOfMonth, startOfDay, addDays, parseDate } from "./pay_schedule.js"
-import { html, money, brief, shortDate, weekdayDate } from "./helpers.js"
+import { html, money, brief, shortDate, weekdayDate, plural, sum, longMonthYear } from "./helpers.js"
 
 export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   const payroll = ledger.payroll
@@ -21,8 +21,8 @@ export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
     <section class="month-nav">
       <button class="link" data-action="month" data-step="-1" aria-label="Previous month" ${monthOffset <= -1 ? html`disabled` : ""}>‹</button>
       <div>
-        <h2>${month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</h2>
-        <small>${checks.length} paycheck${checks.length === 1 ? "" : "s"} · ${money(checks.reduce((sum, c) => sum + c.amount, 0))}</small>
+        <h2>${longMonthYear(month)}</h2>
+        <small>${plural(checks.length, "paycheck")} · ${money(sum(checks, "amount"))}</small>
       </div>
       <button class="link" data-action="month" data-step="1" aria-label="Next month" ${monthOffset >= 11 ? html`disabled` : ""}>›</button>
     </section>

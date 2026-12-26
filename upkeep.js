@@ -7,8 +7,8 @@
 // each month means the next repair is already paid for instead of landing on
 // a credit card.
 
-import { parseDate, firstOfMonth, addMonths, addDays, dayInMonth, isoDate, startOfDay } from "./pay_schedule.js"
-import { round } from "./helpers.js"
+import { parseDate, firstOfMonth, addMonths, addDays, dayInMonth, isoDate, startOfDay, monthsBetween } from "./pay_schedule.js"
+import { round, sum } from "./helpers.js"
 
 // Each category keeps its color everywhere, even when others are filtered out.
 export const CATEGORIES = {
@@ -71,7 +71,7 @@ export function recurringSummary(entry, now = new Date()) {
   const ended = parseDate(entry.endedOn)
   return {
     count: paid.length,
-    total: round(paid.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0)),
+    total: sum(paid, "amount"),
     perMonth: round((Number(entry.amount) || 0) * (PER_MONTH[entry.repeats] ?? 0)),
     since: parseDate(entry.date),
     ended: ended && ended <= startOfDay(now) ? ended : null
@@ -101,8 +101,7 @@ export function monthlySeries(entries, categoryOf, now = new Date(), months = 12
   for (const entry of entries) {
     const on = parseDate(entry.date)
     if (!on || on < start) continue
-    const index = (on.getFullYear() - start.getFullYear()) * 12 + on.getMonth() - start.getMonth()
-    const month = series[index]
+    const month = series[monthsBetween(start, on)]
     if (!month) continue
     const amount = Number(entry.amount) || 0
     const category = categoryOf(entry)
@@ -127,18 +126,17 @@ export function totalsBy(entries, keyOf) {
 }
 
 export function upkeepSummary(entries, now = new Date()) {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const today = startOfDay(now)
   const startOfYear = new Date(today.getFullYear(), 0, 1)
   const yearAgo = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate() + 1)
-  const dated = entries.map(entry => ({ on: parseDate(entry.date), amount: Number(entry.amount) || 0 }))
-
-  const total = list => round(list.reduce((sum, entry) => sum + entry.amount, 0))
-  const lastTwelveMonths = total(dated.filter(entry => entry.on && entry.on >= yearAgo && entry.on <= today))
+  const dated = entries.map(({ date, amount }) => ({ on: parseDate(date), amount }))
+  const since = start => sum(dated.filter(({ on }) => on && on >= start && on <= today), "amount")
+  const lastTwelveMonths = since(yearAgo)
 
   return {
     count: entries.length,
-    allTime: total(dated),
-    thisYear: total(dated.filter(entry => entry.on && entry.on >= startOfYear && entry.on <= today)),
+    allTime: sum(entries, "amount"),
+    thisYear: since(startOfYear),
     lastTwelveMonths,
     monthlyAverage: round(lastTwelveMonths / 12)
   }

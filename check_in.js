@@ -110,7 +110,7 @@ export class CheckIn {
   // What's gone from checking beyond everyday spending, if nothing due had been paid.
   #unexplained({ paid = true } = {}) {
     if (!this.readsChecking) return 0
-    const paychecks = paid ? this.steps.filter(({ type }) => type === "paycheck").reduce((sum, { owed }) => sum + owed, 0) : 0
+    const paychecks = paid ? sum(this.steps.filter(({ type }) => type === "paycheck"), "owed") : 0
     return Number(this.ledger.data.accounts.checking) + paychecks + this.ledger.closetMoneySince(this.today) - this.accounts.checking - this.usual
   }
 

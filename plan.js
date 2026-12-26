@@ -1,8 +1,8 @@
 // The plan behind Today's answer: the order your cards go in, what each one
 // gets this month, and what would get you out sooner.
 
-import { STRATEGIES, minimumCentsFor } from "./payoff_plan.js"
-import { html, money, percent, monthYear, duration, ordinal } from "./helpers.js"
+import { STRATEGIES, minimumFor } from "./payoff_plan.js"
+import { html, money, percent, monthYear, duration, ordinal, whole } from "./helpers.js"
 import { bossPanel } from "./trophies.js"
 import { oddsPanel } from "./odds.js"
 
@@ -61,12 +61,12 @@ function planAlerts(plan, ledger) {
       months === null
         ? without.paysOff ? html`They're why you can't get ahead. Without them you'd be debt-free by ${monthYear(without.debtFreeOn)}.` : ""
         : months > 0
-          ? html`Without them you'd be out <strong>${duration(months)} sooner</strong>${interest >= 1 ? html` and pay ${money(interest, { whole: true })} less interest` : ""}.`
+          ? html`Without them you'd be out <strong>${duration(months)} sooner</strong>${interest >= 1 ? html` and pay ${whole(interest)} less interest` : ""}.`
           : ""} Cut that spending, or add it to your Budget tab and pay with debit.</div>`)
   }
 
   for (const { card, endsOn, remaining } of plan.promoWarnings) {
-    messages.push(html`<div class="alert"><strong>${card.name}'s promo rate ends ${monthYear(endsOn)}.</strong> About ${money(remaining, { whole: true })} will still be owed when the APR jumps to ${percent(card.apr)}. If it's a <em>deferred-interest</em> store card, you could be charged all the back interest too, so pay it off before the promo ends.</div>`)
+    messages.push(html`<div class="alert"><strong>${card.name}'s promo rate ends ${monthYear(endsOn)}.</strong> About ${whole(remaining)} will still be owed when the APR jumps to ${percent(card.apr)}. If it's a <em>deferred-interest</em> store card, you could be charged all the back interest too, so pay it off before the promo ends.</div>`)
   }
 
   return messages
@@ -79,8 +79,8 @@ function strategyPicker(plan, alternative) {
   let comparison = ""
   if (plan.paysOff && alternative.paysOff && Math.abs(difference) >= 1) {
     comparison = difference > 0
-      ? html`Saves <strong>${money(difference, { whole: true })}</strong> in interest compared to ${STRATEGIES[alternative.strategy].name}.`
-      : html`Costs <strong>${money(-difference, { whole: true })}</strong> more interest than ${STRATEGIES[alternative.strategy].name}${quickerWin(plan, alternative)}.`
+      ? html`Saves <strong>${whole(difference)}</strong> in interest compared to ${STRATEGIES[alternative.strategy].name}.`
+      : html`Costs <strong>${whole(-difference)}</strong> more interest than ${STRATEGIES[alternative.strategy].name}${quickerWin(plan, alternative)}.`
   } else if (plan.paysOff && alternative.paysOff) {
     comparison = "With these cards, both strategies cost about the same."
   }
@@ -109,7 +109,7 @@ export function thisMonth(plan, ledger) {
       <h3>${plan.paidNow > 0 ? "Still to pay this month" : "Pay this month"}</h3>
       <ul class="list">
         ${payments.map(({ card, amount, rate }) => {
-          const minimum = paid.minimumsLeft[card.id] ?? minimumCentsFor(card) / 100
+          const minimum = paid.minimumsLeft[card.id] ?? minimumFor(card)
           const paysOff = amount > 0 && amount >= card.balance
           const isFocus = card.id === focus?.id
           const sent = paid.byCard.get(card.id)
@@ -208,14 +208,14 @@ export function renderWhatIf(ledger, base, extra) {
   if (extra <= 0) return "Slide to see what finding a little more money each month would do. Even $50 adds up."
 
   const faster = ledger.plan(base.strategy, { extraMonthly: extra })
-  const weekly = money(extra * 12 / 52, { whole: true })
+  const weekly = whole(extra * 12 / 52)
 
   if (!faster.paysOff) return html`Still not enough to outpace the interest. Try more.`
   if (!base.paysOff) return html`<strong>That turns it around.</strong> You'd be debt-free by <strong>${monthYear(faster.debtFreeOn)}</strong>. That's about ${weekly} a week.`
 
   const months = base.monthsToFreedom - faster.monthsToFreedom
   const saved = base.totalInterest - faster.totalInterest
-  return html`Debt-free by <strong>${monthYear(faster.debtFreeOn)}</strong>${months > 0 ? html`, <strong>${duration(months)} sooner</strong>,` : ""} and <strong>${money(saved, { whole: true })} less interest</strong>. That's about ${weekly} a week. ${ledger.followsPaychecks
+  return html`Debt-free by <strong>${monthYear(faster.debtFreeOn)}</strong>${months > 0 ? html`, <strong>${duration(months)} sooner</strong>,` : ""} and <strong>${whole(saved)} less interest</strong>. That's about ${weekly} a week. ${ledger.followsPaychecks
     ? "Trim your spending budget by that much and the plan picks it up automatically."
     : html`Find it in your budget, then raise "Put toward cards" below.`}`
 }
@@ -266,7 +266,7 @@ function versusMinimums(plan, minimumsOnly) {
 
   const saved = minimumsOnly.totalInterest - plan.totalInterest
   const body = minimumsOnly.paysOff
-    ? html`Paying only the minimums would take <strong>${duration(minimumsOnly.monthsToFreedom)}</strong> and cost <strong>${money(minimumsOnly.totalInterest, { whole: true })}</strong> in interest.${saved >= 1 ? html` This plan saves you <strong>${money(saved, { whole: true })}</strong>.` : ""}`
+    ? html`Paying only the minimums would take <strong>${duration(minimumsOnly.monthsToFreedom)}</strong> and cost <strong>${whole(minimumsOnly.totalInterest)}</strong> in interest.${saved >= 1 ? html` This plan saves you <strong>${whole(saved)}</strong>.` : ""}`
     : html`Paying only the minimums, you'd <strong>never</strong> pay these cards off. Interest outpaces the payments.`
 
   return html`<section><p class="callout">${body}</p></section>`

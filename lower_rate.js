@@ -3,7 +3,7 @@
 
 import { RateOffer } from "./rate_offer.js"
 import { STRATEGIES } from "./payoff_plan.js"
-import { html, money, percent, monthYear, duration } from "./helpers.js"
+import { html, money, percent, monthYear, duration, whole } from "./helpers.js"
 
 export const waitingForOffer = html`<p class="note">Type in the offer, and the answer shows up here. This only tries it out. Your cards and plan stay as they are.</p>`
 
@@ -134,5 +134,3 @@ function finePrint({ card, now, isTransfer }, ledger) {
     </ul>
   `
 }
-
-function whole(amount) { return money(amount, { whole: true }) }

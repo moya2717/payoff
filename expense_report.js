@@ -5,8 +5,8 @@
 import { PdfDocument } from "./pdf_document.js"
 import { CATEGORIES, ENTRY_TYPES, upkeepSummary, monthlySeries, totalsBy, repeats, recurringSummary } from "./upkeep.js"
 import { parseDate } from "./pay_schedule.js"
-import { INK, MUTED, RULE, TILE, MARGIN, PAGE_BOTTOM, CATEGORY_COLORS as COLORS, tiles as drawTiles, footers, dollars } from "./report_parts.js"
-import { monthYear, fullDate } from "./helpers.js"
+import { INK, MUTED, RULE, TILE, MARGIN, PAGE_BOTTOM, CATEGORY_COLORS as COLORS, tiles as drawTiles, footers } from "./report_parts.js"
+import { monthYear, fullDate, money, whole, plural, shortMonth, sum } from "./helpers.js"
 
 export function buildExpenseReport(ledger, { category = null, assetId = null, now = new Date() } = {}) {
   const asset = assetId && ledger.find("assets", assetId)
@@ -32,13 +32,13 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
   const span = dated.length ? `${monthYear(dated[0])} to ${monthYear(dated.at(-1))}` : "no dates yet"
   pdf.text(subject, MARGIN, y + 20, { size: 22, bold: true, color: INK })
   y += 38
-  pdf.text(`Expense and repair timeline · ${entries.length} ${entries.length === 1 ? "payment" : "payments"}, ${span} · Made with Payoff on ${fullDate(now)}`, MARGIN, y, { size: 9, color: MUTED })
+  pdf.text(`Expense and repair timeline · ${plural(entries.length, "payment")}, ${span} · Made with Payoff on ${fullDate(now)}`, MARGIN, y, { size: 9, color: MUTED })
   y += 20
 
   // Summary tiles
   const summary = upkeepSummary(entries, now)
   const tiles = [["All time", summary.allTime], [`${now.getFullYear()} so far`, summary.thisYear], ["Last 12 months", summary.lastTwelveMonths], ["Per month (avg.)", summary.monthlyAverage]]
-  y = drawTiles(pdf, y, tiles.map(([label, amount]) => [label, dollars(amount)])) + 18
+  y = drawTiles(pdf, y, tiles.map(([label, amount]) => [label, money(amount)])) + 18
 
   // Spending by month, stacked by category, each column labeled with its total.
   const series = monthlySeries(entries, entry => ledger.categoryOf(entry), now, 12)
@@ -69,8 +69,8 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
         top -= height
         pdf.rect(x, top, barWidth, Math.max(0.5, height - 1), COLORS[key])
       }
-      if (month.total > 0) pdf.text(dollars(month.total, true), x + barWidth / 2, top - 4, { size: 7, color: INK, align: "center" })
-      pdf.text(month.month.toLocaleDateString("en-US", { month: "short" }), x + barWidth / 2, base + 12, { size: 7, color: MUTED, align: "center" })
+      if (month.total > 0) pdf.text(whole(month.total), x + barWidth / 2, top - 4, { size: 7, color: INK, align: "center" })
+      pdf.text(shortMonth(month.month), x + barWidth / 2, base + 12, { size: 7, color: MUTED, align: "center" })
     })
     y = base + 30
   }
@@ -96,7 +96,7 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
         if (color) pdf.rect(x, rowY - 7, 7, 7, color)
         pdf.text(label, x + (color ? 12 : 0), rowY, { size: 9, color: INK })
         pdf.text(`${count}×`, x + columnWidth - 70, rowY, { size: 9, color: MUTED, align: "right" })
-        pdf.text(dollars(total), x + columnWidth, rowY, { size: 9, color: INK, align: "right" })
+        pdf.text(money(total), x + columnWidth, rowY, { size: 9, color: INK, align: "right" })
       })
     })
     y += 28 + rows * 15 + 10
@@ -116,9 +116,9 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
       const span = summary.ended ? `${dateOf(entry.date)} to ${dateOf(entry.endedOn)}` : `since ${dateOf(entry.date)}, ongoing`
       pdf.circle(MARGIN + 4, y + 4, 3.5, COLORS[thing?.category ?? "other"])
       pdf.text(entry.name, MARGIN + 14, y + 8, { size: 10, bold: true, color: INK })
-      pdf.text(dollars(summary.total), MARGIN + width, y + 8, { size: 10, bold: true, color: INK, align: "right" })
-      pdf.text([!asset && thing?.name, `${dollars(entry.amount)} a ${per}, ${span}`, entry.paidFrom && `from ${ledger.accountName(entry.paidFrom)}`].filter(Boolean).join(" · "), MARGIN + 14, y + 20, { size: 8, color: MUTED })
-      pdf.text(`${summary.count} ${summary.count === 1 ? "payment" : "payments"}`, MARGIN + width, y + 20, { size: 8, color: MUTED, align: "right" })
+      pdf.text(money(summary.total), MARGIN + width, y + 8, { size: 10, bold: true, color: INK, align: "right" })
+      pdf.text([!asset && thing?.name, `${money(entry.amount)} a ${per}, ${span}`, entry.paidFrom && `from ${ledger.accountName(entry.paidFrom)}`].filter(Boolean).join(" · "), MARGIN + 14, y + 20, { size: 8, color: MUTED })
+      pdf.text(plural(summary.count, "payment"), MARGIN + width, y + 20, { size: 8, color: MUTED, align: "right" })
       y += 32
     }
     y += 10
@@ -146,10 +146,10 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
     if (entryYear !== year) {
       ensure(height + 26)
       year = entryYear
-      const yearTotal = chronological.filter(e => (String(e.date ?? "").slice(0, 4) || "No date") === year).reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+      const yearTotal = sum(chronological.filter(e => (String(e.date ?? "").slice(0, 4) || "No date") === year), "amount")
       pdf.rect(MARGIN, y, width, 20, TILE)
       pdf.text(year, MARGIN + 8, y + 14, { size: 10, bold: true, color: INK })
-      pdf.text(dollars(yearTotal), amountX - 8, y + 14, { size: 10, bold: true, color: INK, align: "right" })
+      pdf.text(money(yearTotal), amountX - 8, y + 14, { size: 10, bold: true, color: INK, align: "right" })
       y += 28
     } else {
       ensure(height)
@@ -160,7 +160,7 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
     pdf.circle(dotX, y + 4, 3.5, color)
     pdf.text(dateOf(entry.date), dateX, y + 8, { size: 9, color: MUTED })
     pdf.text(entry.name, textX, y + 8, { size: 10, bold: true, color: INK })
-    pdf.text(dollars(entry.amount), amountX, y + 8, { size: 10, bold: true, color: INK, align: "right" })
+    pdf.text(money(entry.amount), amountX, y + 8, { size: 10, bold: true, color: INK, align: "right" })
     if (entry.paidFrom) pdf.text(ledger.accountName(entry.paidFrom), amountX - 80, y + 8, { size: 8, color: MUTED, align: "right" })
     let lineY = y + 8
     if (details) {

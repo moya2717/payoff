@@ -2,7 +2,7 @@
 // description, from what you've entered and nothing else. Whatever you leave
 // blank stays out, so a listing never promises something you didn't say.
 
-import { isSet, money } from "./helpers.js"
+import { isSet, brief } from "./helpers.js"
 
 export const CONDITIONS = { new: "New with tags", "like-new": "Like new", good: "Good", worn: "Some wear" }
 
@@ -23,7 +23,7 @@ function titleOf({ name, brand, size }, pieces = 1) {
 function descriptionOf({ brand, size, condition, notes, asking }, contents, pieces) {
   const details = [["Brand", brand], ["Size", size], ["Condition", CONDITIONS[condition]]]
   const together = pieces > 1 ? `${pieces} pieces, sold together` : ""
-  const price = isSet(asking) && `Asking ${money(asking, { whole: Number.isInteger(asking) })}`
+  const price = isSet(asking) && `Asking ${brief(asking)}`
 
   return [
     details.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join("\n"),

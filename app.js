@@ -17,7 +17,7 @@ import { FORMS, renderForm, readForm, photoInForm, renderPaymentForm, renderSale
 import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
 import { renderOdds, playingFutures } from "./odds.js"
 import { guessSetbacks } from "./odds_engine.js"
-import { html, parseNumber, typeDate, money } from "./helpers.js"
+import { html, parseNumber, typeDate, money, whole, plural } from "./helpers.js"
 import { renderRecap } from "./trophies.js"
 import { buildExpenseReport } from "./expense_report.js"
 import { buildBudgetReport } from "./budget_report.js"
@@ -261,7 +261,7 @@ const actions = {
     const sent = kind === "closet" && paidTo(ledger, record)
     const inside = kind === "closet" && !record.soldOn && ledger.contents(record).length
     const held = kind === "races" && ledger.raceFund(id).held
-    if (!confirm(inside ? `Take "${record.name}" apart? Its ${inside} items go back on the list, each on its own.` : `Delete "${record.name}"${count ? ` and its ${count} maintenance ${count === 1 ? "entry" : "entries"}` : ""}?${sent ? ` The payment stays: ${sent}.` : ""}${held ? ` The ${money(held)} you set aside stays in savings.` : ""}`)) return
+    if (!confirm(inside ? `Take "${record.name}" apart? Its ${inside} items go back on the list, each on its own.` : `Delete "${record.name}"${count ? ` and its ${plural(count, "maintenance entry", "maintenance entries")}` : ""}?${sent ? ` The payment stays: ${sent}.` : ""}${held ? ` The ${money(held)} you set aside stays in savings.` : ""}`)) return
     ledger.destroy(kind, id)
     dialog.close()
   },
@@ -559,7 +559,7 @@ async function restore(input) {
     if (backup.startsWith(PHOTO_BACKUP)) {
       const count = await photos.import(JSON.parse(backup))
       render()
-      celebrate(`📷 ${count} ${count === 1 ? "photo" : "photos"} restored`)
+      celebrate(`📷 ${plural(count, "photo")} restored`)
     } else if (confirm("Replace everything on this phone with the backup?")) {
       ledger.import(backup)
       showTab("today")
@@ -579,8 +579,8 @@ ledger.addEventListener("badges", ({ detail: badges }) => {
 // Every card payment says what it bought you.
 ledger.addEventListener("impact", ({ detail: { impact } }) => {
   const days = Math.round(impact.days)
-  const interest = impact.interest >= 1 ? `${money(impact.interest, { whole: true })} less interest` : ""
-  if (days >= 1) celebrate(`⏩ ${days} ${days === 1 ? "day" : "days"} closer to debt-free${interest ? ` · ${interest}` : ""}`)
+  const interest = impact.interest >= 1 ? `${whole(impact.interest)} less interest` : ""
+  if (days >= 1) celebrate(`⏩ ${plural(days, "day")} closer to debt-free${interest ? ` · ${interest}` : ""}`)
   else if (interest) celebrate(`💸 ${interest}`)
   else celebrate("✓ Every dollar counts")
 })

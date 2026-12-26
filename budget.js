@@ -1,10 +1,10 @@
 // Money in and money out: savings and races first, then the household's paychecks,
 // fixed bills, everyday spending, and one-time windfalls.
 
-import { PaySchedule, addDays } from "./pay_schedule.js"
+import { PaySchedule, addDays, parseDate } from "./pay_schedule.js"
 import { racesSection } from "./races.js"
 import { rateOn } from "./payoff_plan.js"
-import { html, money, percent, ordinal, monthYear, shortDate, duration, isSet } from "./helpers.js"
+import { html, money, percent, ordinal, monthYear, duration, isSet, whole, sum, shortDate } from "./helpers.js"
 
 export function renderBudget(ledger) {
   const bills = [...ledger.all("bills")].sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99))
@@ -86,7 +86,7 @@ function savingsSection(ledger) {
         <div class="card-panel savings-whatif">
           <label class="field inline">
             <span>What if I only saved…</span>
-            <input data-savings-whatif inputmode="decimal" placeholder="${money(Math.round(ledger.savingsTotal / 2), { whole: true })}" aria-label="Savings amount to try" autocomplete="off">
+            <input data-savings-whatif inputmode="decimal" placeholder="${whole(Math.round(ledger.savingsTotal / 2))}" aria-label="Savings amount to try" autocomplete="off">
           </label>
           <div class="whatif" data-savings-result>${renderSavingsWhatIf(ledger, null)}</div>
         </div>` : ""}
@@ -103,7 +103,7 @@ export function renderSavingsWhatIf(ledger, amount) {
 
   const freed = current - amount
   const base = ledger.plan()
-  const focus = base.focusIn(0) ?? base.topPriority
+  const focus = base.focus
   const rate = rateOn(focus, new Date())
   const once = ledger.plan(undefined, { extraNow: freed })
   const always = ledger.plan(undefined, { extraMonthly: freed })
@@ -113,7 +113,7 @@ export function renderSavingsWhatIf(ledger, amount) {
     <p><strong>${money(freed)}</strong> more would go to <strong>${focus.name}</strong>, which charges ${percent(rate)}${rate >= 5 ? ". A savings account earns far less than that, so every dollar moved there works harder." : " right now. Savings may be the better place for it until that rate goes up."}</p>
     ${base.paysOff ? html`<dl class="breakdown">
       <div><dt>Just this month</dt><dd>saves ${money(base.totalInterest - once.totalInterest)} interest</dd></div>
-      <div><dt>Every month</dt><dd>saves ${money(base.totalInterest - always.totalInterest, { whole: true })}${months > 0 ? html`, ${duration(months)} sooner` : ""}</dd></div>
+      <div><dt>Every month</dt><dd>saves ${whole(base.totalInterest - always.totalInterest)}${months > 0 ? html`, ${duration(months)} sooner` : ""}</dd></div>
     </dl>` : html`<p>${always.paysOff
       ? html`As things are, your cards never get paid off. Sending that every month would get you out by <strong>${monthYear(always.debtFreeOn)}</strong>.`
       : "Even so, your cards wouldn't get paid off. Interest and new charges would still outgrow your payments."}</p>`}
@@ -160,11 +160,11 @@ function windfallsSection(ledger) {
 
   return html`
     <section>
-      <h3>Windfalls <span class="total">${money(extra.reduce((sum, item) => sum + item.amount, 0))} this year</span></h3>
+      <h3>Windfalls <span class="total">${money(sum(extra, "amount"))} this year</span></h3>
       <ul class="list">
         ${windfalls.map(windfall => html`
           <li class="row" data-action="edit" data-kind="windfalls" data-id="${windfall.id}">
-            <div><strong>${windfall.name}</strong><small>${monthYear(new Date(`${windfall.month}-01T00:00:00`))}</small></div>
+            <div><strong>${windfall.name}</strong><small>${monthYear(parseDate(`${windfall.month}-01`))}</small></div>
             <span class="amount">${money(windfall.amount)}</span>
           </li>
         `)}

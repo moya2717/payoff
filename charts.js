@@ -2,7 +2,7 @@
 // everywhere (set in app.css as --cat-<key>), so filtering never repaints one.
 // Tap a column to read its numbers in the line under the chart.
 
-import { html, money } from "./helpers.js"
+import { html, money, whole, monthYear, shortDate, plural, sum } from "./helpers.js"
 import { CATEGORIES } from "./upkeep.js"
 
 const WIDTH = 340
@@ -59,7 +59,7 @@ export function countMonths(series, { title, category, unit = "time", units = `$
   const barWidth = Math.min(18, slot - 6)
   const y = value => TOP + plotHeight - value / max * plotHeight
   const peak = Math.max(...series.map(month => month.count))
-  const plural = count => `${count} ${count === 1 ? unit : units}`
+  const counted = count => plural(count, unit, units)
 
   return html`
     <figure class="chart">
@@ -75,11 +75,11 @@ export function countMonths(series, { title, category, unit = "time", units = `$
             ${labeled ? html`<text x="${x + barWidth / 2}" y="${y(month.count) - 4}" class="value" text-anchor="middle">${month.count}</text>` : ""}
             <text x="${x + barWidth / 2}" y="${HEIGHT - 4}" class="axis" text-anchor="middle">${monthLetter(month.month)}</text>
             <rect class="hit" x="${LEFT + i * slot}" y="0" width="${slot}" height="${HEIGHT}" data-action="chart-detail"
-              data-detail="${monthName(month.month)}: ${plural(month.count)}, ${money(month.total)}"></rect>
+              data-detail="${monthYear(month.month)}: ${counted(month.count)}, ${money(month.total)}"></rect>
           `
         })}
       </svg>
-      <p class="chart-detail">${trendSentence(series, plural)}</p>
+      <p class="chart-detail">${trendSentence(series, counted)}</p>
     </figure>
   `
 }
@@ -104,8 +104,8 @@ export function balanceLine(days, { title, detailOf }) {
       <path class="line" d="${path(days.map(day => day.balance))}"></path>
       ${days.map(({ on, moves, balance }, i) => html`
         ${moves.length ? html`<circle class="${moves.some(({ amount }) => amount > 0) ? "payday" : "bill"}" cx="${point(x(i))}" cy="${point(y(balance))}" r="4"></circle>` : ""}
-        ${i % labelEvery === 0 ? html`<text x="${point(x(i))}" y="${HEIGHT - 4}" class="axis" text-anchor="middle">${on.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</text>` : ""}`)}
-      <text x="${point(Math.min(Math.max(x(lowest), LEFT + 16), WIDTH - 16))}" y="${point(y(days[lowest].balance) + 15)}" class="value" text-anchor="middle">${money(Math.round(days[lowest].balance), { whole: true })}</text>
+        ${i % labelEvery === 0 ? html`<text x="${point(x(i))}" y="${HEIGHT - 4}" class="axis" text-anchor="middle">${shortDate(on)}</text>` : ""}`)}
+      <text x="${point(Math.min(Math.max(x(lowest), LEFT + 16), WIDTH - 16))}" y="${point(y(days[lowest].balance) + 15)}" class="value" text-anchor="middle">${whole(Math.round(days[lowest].balance))}</text>
       ${days.map((day, i) => html`<rect class="hit" x="${point(LEFT + i * slot)}" y="0" width="${point(slot)}" height="${HEIGHT}" data-action="chart-detail" data-detail="${detailOf(day)}"></rect>`)}
     </svg>
     <ul class="legend">
@@ -131,7 +131,7 @@ export function rankedBars(rows, { title }) {
           <li>
             <span class="bar-label">${row.label}</span>
             <span class="bar-track"><span class="bar" style="width: ${Math.max(2, row.total / max * 100)}%; background: ${row.color}"></span></span>
-            <span class="bar-value">${money(row.total, { whole: true })}</span>
+            <span class="bar-value">${whole(row.total)}</span>
           </li>`)}
       </ul>
     </figure>
@@ -142,7 +142,7 @@ function legend(categories) {
   return html`<ul class="legend">${categories.map(key => html`<li><span class="swatch" style="background: var(--cat-${key})"></span>${CATEGORIES[key].name}</li>`)}</ul>`
 }
 
-function grid(max, y, format = value => money(value, { whole: true }).replace(/,000$/, "k")) {
+function grid(max, y, format = value => whole(value).replace(/,000$/, "k")) {
   return [0, max / 2, max].map(value => html`
     <line x1="${LEFT}" x2="${WIDTH}" y1="${y(value)}" y2="${y(value)}" class="${value === 0 ? "baseline" : "gridline"}"></line>
     <text x="${LEFT - 6}" y="${y(value) + 3}" class="axis" text-anchor="end">${value === 0 ? "0" : format(value)}</text>
@@ -156,16 +156,16 @@ function roundedTop(x, top, width, height) {
 }
 
 function monthDetail(month) {
-  const parts = Object.entries(month.byCategory).sort((a, b) => b[1] - a[1]).map(([key, total]) => `${CATEGORIES[key].emoji} ${money(total, { whole: true })}`)
-  return `${monthName(month.month)}: ${money(month.total)}${parts.length > 1 ? ` (${parts.join(" · ")})` : ""}`
+  const parts = Object.entries(month.byCategory).sort((a, b) => b[1] - a[1]).map(([key, total]) => `${CATEGORIES[key].emoji} ${whole(total)}`)
+  return `${monthYear(month.month)}: ${money(month.total)}${parts.length > 1 ? ` (${parts.join(" · ")})` : ""}`
 }
 
-function trendSentence(series, plural) {
-  const recent = series.slice(-3).reduce((sum, month) => sum + month.count, 0)
-  const before = series.slice(-6, -3).reduce((sum, month) => sum + month.count, 0)
+function trendSentence(series, counted) {
+  const recent = sum(series.slice(-3), "count")
+  const before = sum(series.slice(-6, -3), "count")
   if (recent === 0 && before === 0) return "Nothing logged recently. Tap a month for details."
   const direction = recent > before ? "up from" : recent < before ? "down from" : "same as"
-  return `Last 3 months: ${plural(recent)}, ${direction} ${before} the 3 before.`
+  return `Last 3 months: ${counted(recent)}, ${direction} ${before} the 3 before.`
 }
 
 // Round the axis top up to 1, 2, 2.5, 4, or 5 times a power of ten.
@@ -176,4 +176,3 @@ function niceMax(value) {
 }
 
 function monthLetter(date) { return date.toLocaleDateString("en-US", { month: "narrow" }) }
-function monthName(date) { return date.toLocaleDateString("en-US", { month: "short", year: "numeric" }) }

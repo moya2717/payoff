@@ -1,7 +1,7 @@
 // Races and competitions, on the Budget tab: what each one costs, what every
 // paycheck sets aside for it, and what that does to your debt-free date.
 
-import { html, money, brief, shortDate } from "./helpers.js"
+import { html, brief, shortDate, whole, plural, sum } from "./helpers.js"
 
 export function racesSection(ledger) {
   const funds = ledger.raceFunds
@@ -9,7 +9,7 @@ export function racesSection(ledger) {
 
   return html`
     <section>
-      <h3>Races & competitions ${saving ? html`<span class="total">${brief(funds.reduce((sum, { toSave }) => sum + toSave, 0))} to go</span>` : ""}</h3>
+      <h3>Races & competitions ${saving ? html`<span class="total">${brief(sum(funds, "toSave"))} to go</span>` : ""}</h3>
       <ul class="list">
         ${funds.length ? funds.map(fund => raceRow(ledger, fund)) : html`<li class="row muted">A 10K, a tournament: anything with a cost and a date.</li>`}
       </ul>
@@ -66,5 +66,5 @@ function effect(ledger) {
 
   const days = Math.round(impact.days)
   if (days < 1) return `${comesOut}. Your debt-free date barely moves.`
-  return html`${comesOut}. It moves your debt-free date about <strong>${days} ${days === 1 ? "day" : "days"}</strong> later${impact.interest >= 1 ? ` and adds ${money(impact.interest, { whole: true })} of interest` : ""}.`
+  return html`${comesOut}. It moves your debt-free date about <strong>${plural(days, "day")}</strong> later${impact.interest >= 1 ? ` and adds ${whole(impact.interest)} of interest` : ""}.`
 }

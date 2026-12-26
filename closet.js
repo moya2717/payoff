@@ -1,7 +1,7 @@
 // Closet for cash: clothes you're selling to pay down your cards. List it, mark
 // it sold, and tick it off once the money has gone to a card.
 
-import { html, money, shortDate, isSet, sum } from "./helpers.js"
+import { html, money, shortDate, isSet, sum, whole, plural } from "./helpers.js"
 import { parseDate } from "./pay_schedule.js"
 
 export function renderCloset(ledger) {
@@ -17,7 +17,7 @@ export function renderCloset(ledger) {
       <dl class="stats muted-stats">
         <div><dt>Pieces sold</dt><dd>${pieces(ledger, sold)}</dd></div>
         <div><dt>In stock</dt><dd>${pieces(ledger, inStock)}</dd></div>
-        <div><dt>Asking</dt><dd>${money(sum(inStock, "asking"), { whole: true })}</dd></div>
+        <div><dt>Asking</dt><dd>${whole(sum(inStock, "asking"))}</dd></div>
       </dl>
     </section>
 
@@ -75,7 +75,7 @@ function back() {
 }
 
 function toSend(ledger, sold) {
-  const amount = sold.reduce((total, item) => total + ledger.unsent(item), 0)
+  const amount = sum(sold, item => ledger.unsent(item))
   if (amount <= 0) return ""
   const card = ledger.saleCard
 
@@ -97,10 +97,10 @@ function ifItAllSells(ledger, inStock) {
 function worth(lead, impact) {
   const days = Math.round(impact?.days ?? 0)
   if (days < 1) return ""
-  return `${lead} about ${days} ${days === 1 ? "day" : "days"} closer to debt-free${impact.interest >= 1 ? `, with ${money(impact.interest, { whole: true })} less interest` : ""}.`
+  return `${lead} about ${plural(days, "day")} closer to debt-free${impact.interest >= 1 ? `, with ${whole(impact.interest)} less interest` : ""}.`
 }
 
-function pieces(ledger, items) { return items.reduce((count, item) => count + ledger.pieces(item), 0) }
+function pieces(ledger, items) { return sum(items, item => ledger.pieces(item)) }
 
 // "10 pieces", or what's in it when the bundle holds items from the list.
 function insideOf(ledger, item) {
@@ -137,13 +137,13 @@ function stockRow(ledger, item) {
 function soldRow(ledger, item) {
   const waiting = ledger.unsent(item)
   const payments = ledger.salePayments(item)
-  const days = Math.round(payments.reduce((total, payment) => total + (payment.impact?.days ?? 0), 0))
+  const days = Math.round(sum(payments, payment => payment.impact?.days))
   const details = [
     `Sold ${shortDate(parseDate(item.soldOn))}`,
     ledger.pieces(item) > 1 ? `${ledger.pieces(item)} pieces` : "",
     paidTo(ledger, item),
     waiting > 0 && payments.length ? `${money(waiting)} still to send` : "",
-    days >= 1 ? `${days} ${days === 1 ? "day" : "days"} closer` : "",
+    days >= 1 ? `${plural(days, "day")} closer` : "",
     item.kept && !payments.length ? "kept the money" : ""
   ].filter(Boolean).join(" · ")
 

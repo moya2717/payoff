@@ -5,8 +5,8 @@
 import { PdfDocument } from "./pdf_document.js"
 import { SQUARE } from "./photos.js"
 import { parseDate } from "./pay_schedule.js"
-import { INK, MUTED, RULE, MARGIN, PAGE_BOTTOM, tiles, heading, footers, dollars } from "./report_parts.js"
-import { fullDate, isSet, sum } from "./helpers.js"
+import { INK, MUTED, RULE, MARGIN, PAGE_BOTTOM, tiles, heading, footers } from "./report_parts.js"
+import { fullDate, isSet, sum, money } from "./helpers.js"
 
 const NAME = MARGIN + 20
 const NAME_WIDTH = 250
@@ -18,16 +18,16 @@ export function buildClosetList(ledger, { now = new Date(), squares = new Map() 
   const { inStock, sold } = ledger
   const pdf = new PdfDocument({ title: "Closet for cash" })
   const right = pdf.width - MARGIN
-  const pieces = items => items.reduce((count, item) => count + ledger.pieces(item), 0)
+  const pieces = items => sum(items, item => ledger.pieces(item))
   const rows = items => items.map(item => ({ item, square: squares.get(ledger.coverOf(item)), pieces: ledger.pieces(item), contents: ledger.contents(item) }))
 
   pdf.text("Closet for cash", MARGIN, MARGIN + 20, { size: 22, bold: true, color: INK })
   pdf.text(`Made with Payoff on ${fullDate(now)}`, MARGIN, MARGIN + 38, { size: 9, color: MUTED })
   let y = tiles(pdf, MARGIN + 52, [
     ["Pieces in stock", String(pieces(inStock))],
-    ["Asking", dollars(sum(inStock, "asking"))],
+    ["Asking", money(sum(inStock, "asking"))],
     ["Pieces sold", String(pieces(sold))],
-    ["Sold for", dollars(sum(sold, "soldFor"))]
+    ["Sold for", money(sum(sold, "soldFor"))]
   ]) + 20
 
   y = table(pdf, y, "In stock", rows(inStock), {
@@ -35,7 +35,7 @@ export function buildClosetList(ledger, { now = new Date(), squares = new Map() 
     empty: "Nothing in stock.",
     draw(item, y) {
       box(pdf, MARGIN, y - 9)
-      if (isSet(item.asking)) pdf.text(dollars(item.asking), 380, y, { size: 10, color: INK, align: "right" })
+      if (isSet(item.asking)) pdf.text(money(item.asking), 380, y, { size: 10, color: INK, align: "right" })
       pdf.line(405, y + 2, 470, y + 2, { color: MUTED })
       pdf.line(490, y + 2, right, y + 2, { color: MUTED })
     }
@@ -45,8 +45,8 @@ export function buildClosetList(ledger, { now = new Date(), squares = new Map() 
     columns: [["Asking", 380], ["Sold for", 470], ["Date sold", right]],
     empty: "Nothing sold yet.",
     draw(item, y) {
-      if (isSet(item.asking)) pdf.text(dollars(item.asking), 380, y, { size: 10, color: MUTED, align: "right" })
-      pdf.text(dollars(item.soldFor), 470, y, { size: 10, bold: true, color: INK, align: "right" })
+      if (isSet(item.asking)) pdf.text(money(item.asking), 380, y, { size: 10, color: MUTED, align: "right" })
+      pdf.text(money(item.soldFor), 470, y, { size: 10, bold: true, color: INK, align: "right" })
       pdf.text(fullDate(parseDate(item.soldOn)), right, y, { size: 10, color: INK, align: "right" })
     }
   })

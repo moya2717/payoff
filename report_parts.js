@@ -1,7 +1,5 @@
 // The look shared by every PDF report: quiet ink, one accent, generous space.
 
-import { money } from "./helpers.js"
-
 export const INK = "#191919"
 export const MUTED = "#6e6e73"
 export const RULE = "#e3e3e8"
@@ -41,5 +39,3 @@ export function footers(pdf, label) {
     pdf.text(`Page ${i + 1} of ${pdf.pages.length}`, MARGIN + width, 792 - 28, { size: 8, color: MUTED, align: "right" })
   })
 }
-
-export function dollars(amount, whole = false) { return money(amount, { whole }) }

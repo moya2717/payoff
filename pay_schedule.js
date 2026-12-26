@@ -6,7 +6,7 @@
 // We budget on the paychecks that come *every* month. The extra ones are a
 // bonus that goes straight to debt, so a tight month never depends on them.
 
-import { round } from "./helpers.js"
+import { round, sum } from "./helpers.js"
 
 export const FREQUENCIES = {
   weekly: { name: "Every week", short: "Weekly", perMonth: 4, everyDays: 7 },
@@ -90,7 +90,7 @@ export class Payroll {
   }
 
   get isEmpty() { return this.schedules.length === 0 }
-  get monthlyIncome() { return round(this.schedules.reduce((sum, s) => sum + s.monthlyIncome, 0)) }
+  get monthlyIncome() { return sum(this.schedules, "monthlyIncome") }
 
   // We can only lay out paychecks once we know when *everyone* gets paid.
   get isDated() { return !this.isEmpty && this.schedules.every(schedule => schedule.isDated) }
@@ -140,5 +140,6 @@ export function isoDate(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 }
 
+export function monthsBetween(a, b) { return (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() }
 export function daysBetween(a, b) { return Math.round((startOfDay(b) - startOfDay(a)) / DAY) }
 

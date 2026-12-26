@@ -2,7 +2,7 @@
 // into the things you care about (hobbies, health). Filter by category, tap a
 // thing to see its timeline, and export any of it as a PDF.
 
-import { html, money, fullDate } from "./helpers.js"
+import { html, money, fullDate, whole, plural, sum } from "./helpers.js"
 import { closetRow } from "./closet.js"
 import { parseDate } from "./pay_schedule.js"
 import { CATEGORIES, ENTRY_TYPES, repeats, recurringSummary } from "./upkeep.js"
@@ -38,8 +38,8 @@ function renderAssets(ledger, category) {
       <p class="eyebrow">${label} this year</p>
       <h2>${money(summary.thisYear)}</h2>
       <dl class="stats muted-stats">
-        <div><dt>Last 12 months</dt><dd>${money(summary.lastTwelveMonths, { whole: true })}</dd></div>
-        <div><dt>Per month</dt><dd>${money(summary.monthlyAverage, { whole: true })}</dd></div>
+        <div><dt>Last 12 months</dt><dd>${whole(summary.lastTwelveMonths)}</dd></div>
+        <div><dt>Per month</dt><dd>${whole(summary.monthlyAverage)}</dd></div>
         <div><dt>Entries</dt><dd>${summary.count}</dd></div>
       </dl>
     </section>
@@ -50,7 +50,7 @@ function renderAssets(ledger, category) {
           <li class="row" data-action="asset" data-id="${asset.id}">
             <div>
               <strong>${CATEGORIES[asset.category]?.emoji ?? "📦"} ${asset.name}</strong>
-              <small>${summary.count} ${summary.count === 1 ? "entry" : "entries"} · ${money(summary.allTime)} all time</small>
+              <small>${plural(summary.count, "entry", "entries")} · ${money(summary.allTime)} all time</small>
             </div>
             <div class="right"><strong class="amount">${money(summary.thisYear)}</strong><small>this year ›</small></div>
           </li>
@@ -114,9 +114,9 @@ function renderAsset(ledger, asset) {
       <p class="eyebrow">${category.emoji} ${asset.name}</p>
       <h2>${money(summary.thisYear)} <small class="inline">this year</small></h2>
       <dl class="stats muted-stats">
-        <div><dt>Last 12 months</dt><dd>${money(summary.lastTwelveMonths, { whole: true })}</dd></div>
-        <div><dt>All time</dt><dd>${money(summary.allTime, { whole: true })}</dd></div>
-        <div><dt>Per month</dt><dd>${money(summary.monthlyAverage, { whole: true })}</dd></div>
+        <div><dt>Last 12 months</dt><dd>${whole(summary.lastTwelveMonths)}</dd></div>
+        <div><dt>All time</dt><dd>${whole(summary.allTime)}</dd></div>
+        <div><dt>Per month</dt><dd>${whole(summary.monthlyAverage)}</dd></div>
       </dl>
     </section>
 
@@ -147,7 +147,7 @@ function renderAsset(ledger, asset) {
 
     ${byYear(entries).map(([year, list]) => html`
       <section>
-        <h3>${year} <span class="total">${money(list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0))}</span></h3>
+        <h3>${year} <span class="total">${money(sum(list, "amount"))}</span></h3>
         <ul class="list">${list.map(entry => entryRow(ledger, entry))}</ul>
       </section>
     `)}
@@ -162,7 +162,7 @@ function recurringRow(ledger, entry) {
   const per = { weekly: "week", monthly: "month", yearly: "year" }[entry.repeats]
   const details = [
     `${money(entry.amount)} a ${per} ${summary.ended ? `from ${fullDate(parseDate(entry.date))} to ${fullDate(parseDate(entry.endedOn))}` : `since ${fullDate(parseDate(entry.date))}`}`,
-    `${summary.count} ${summary.count === 1 ? "payment" : "payments"}`,
+    plural(summary.count, "payment"),
     entry.paidFrom ? `from ${ledger.accountName(entry.paidFrom)}` : null
   ].filter(Boolean).join(" · ")
 

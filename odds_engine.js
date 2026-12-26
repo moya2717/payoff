@@ -10,7 +10,7 @@
 
 import { addMonths, parseDate, startOfDay } from "./pay_schedule.js"
 import { PayoffPlan, rateOn } from "./payoff_plan.js"
-import { round, isSet } from "./helpers.js"
+import { round, isSet, sum } from "./helpers.js"
 
 const FUTURES = 1000
 const LONGEST = 600 // months, as far as a payoff plan looks
@@ -103,7 +103,7 @@ export function surprisesInLog(ledger, now = new Date()) {
   })
   if (months < 6 || surprises.length < 2) return null
 
-  const total = surprises.reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0)
+  const total = sum(surprises, "amount")
   const surpriseEvery = Math.max(1, Math.round(months / surprises.length))
   return { surpriseEvery, surpriseCost: Math.round(total * surpriseEvery / months) }
 }
