@@ -47,7 +47,7 @@ export const FORMS = {
     fields: [
       { name: "name", label: "Nickname", type: "text", placeholder: "Emergency fund, Vacation, Kids…", required: true },
       { name: "amount", label: "Save each month", ...amount, required: true },
-      { name: "saved", label: "Saved so far", ...amount, hint: "Optional. Lets Payoff warn you before you cut an emergency fund too thin." }
+      { name: "saved", label: "Saved so far", ...amount, hint: "Optional. Your real odds and your budget report count it." }
     ]
   },
 
