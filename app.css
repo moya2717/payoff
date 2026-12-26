@@ -565,3 +565,9 @@ dialog form[data-kind="payment"] header h2 { text-transform: none; }
 .bar-track { height: 10px; }
 .bar { display: block; height: 100%; border-radius: 0 4px 4px 0; }
 .bar-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Closet for cash */
+
+.sell { flex: none; padding: 7px 16px; border: none; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 15px; font-weight: 600; }
+.added { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 15px; }
+form[data-kind="sale"] header h2 { text-transform: none; }

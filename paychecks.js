@@ -143,7 +143,7 @@ function accounts(ledger) {
     `
   }
 
-  const { amount, owed, check, received } = safe
+  const { amount, owed, fromCloset, check, received } = safe
   const tracksSavings = ledger.tracks("savings")
 
   return html`
@@ -151,7 +151,7 @@ function accounts(ledger) {
       <p class="eyebrow">Safe to spend</p>
       <h2 class="${amount < 0 ? "bad" : ""}">${money(amount)}</h2>
       <p class="note">${check
-        ? html`Checking minus ${money(owed)} this check still has to pay before ${weekdayDate(check.until)}.${received ? "" : html` <strong>Got paid?</strong> Tap ○ next to your ${shortDate(check.payday)} paycheck.`}`
+        ? html`Checking minus ${money(owed)} this check still has to pay before ${weekdayDate(check.until)}${fromCloset ? `, and ${money(fromCloset)} of closet sales on its way to a card` : ""}.${received ? "" : html` <strong>Got paid?</strong> Tap ○ next to your ${shortDate(check.payday)} paycheck.`}`
         : "Your checking balance."}
         ${amount < 0 ? " You're short. Pay less to the focus card this time, or move money from savings." : ""}</p>
       <dl class="stats">

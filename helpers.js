@@ -27,6 +27,8 @@ export function money(amount, { whole = false } = {}) {
 // Dollars to the nearest cent, so sums never drift.
 export function round(dollars) { return Math.round(dollars * 100) / 100 }
 
+export function sum(records, field) { return round(records.reduce((total, record) => total + (Number(record[field]) || 0), 0)) }
+
 // Zero is an answer; blank isn't.
 export function isSet(value) { return value !== null && value !== undefined && value !== "" }
 

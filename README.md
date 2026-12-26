@@ -45,6 +45,10 @@ Your data never leaves your phone.
   automatically pay down more.
 - **Windfalls**: tax refunds, bonuses, and extra paychecks go straight to the
   focus card the month they arrive.
+- **Closet for cash** (Maintenance tab): list the clothes you're selling, one after
+  another, and mark each one sold. The money joins your plan for the focus card;
+  tap ○ once you've paid it, and see how many days closer it got you. Print or
+  share the list: what's in stock, with room to write in each sale, and what's sold.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
 - **Would a lower rate help?** (Cards tab): type in a balance transfer offer, or a
@@ -149,7 +153,8 @@ one-person framework"):
   - `paycheck_plan.js`: what each paycheck covers and where the rest goes.
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
-- **Views are just functions** that turn the ledger into HTML (`plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `more.js`, `trophies.js`). On
+  - `closet_list.js`: the closet, ready to print.
+- **Views are just functions** that turn the ledger into HTML (`plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `maintenance.js`, `closet.js`, `more.js`, `trophies.js`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
   button; forms are generated from a field list in `forms.js`, so adding a card
@@ -168,10 +173,11 @@ app.js                  wires the Ledger to the page
 ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
 calendar.js, upkeep.js, pdf_document.js,
-expense_report.js
+expense_report.js, closet_list.js
                         the business logic (models, all tested)
 plan.js, paychecks.js, cards.js, budget.js,
-maintenance.js, more.js one render function per screen (views)
+maintenance.js, closet.js,
+more.js                 one render function per screen (views)
 lower_rate.js           the answer to "would a lower rate help?"
 trophies.js             bosses, trophy shelf, and the monthly recap
 charts.js               small SVG charts
@@ -183,6 +189,10 @@ manifest.webmanifest    Home Screen app settings
 ```
 
 ## About the math
+
+A closet sale is extra money for the month until you tick it off, then it's a card
+payment. The plan reads it from the sale itself, so changing or undoing a sale can't
+count it twice. Checking doesn't change, unless you typed in a balance after the sale.
 
 Each month every card gets its minimum, then all remaining money goes to the
 focus card. When a card is paid off, its payment rolls to the next one. Interest
