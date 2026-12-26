@@ -81,7 +81,7 @@ function trends(ledger, filter, category) {
   const trendSeries = trendCategory === category ? series : ledger.expensesByMonth({ category: trendCategory })
 
   return html`
-    <section class="trends">
+    <section>
       <h3>Trends</h3>
       ${stackedMonths(series, { title: "Spending by month" })}
       ${trendCategory ? countMonths(trendSeries, {

@@ -15,6 +15,12 @@
   --warn-soft: rgb(255 159 10 / 0.16);
   --bad: #d70015;
   --bad-soft: rgb(255 59 48 / 0.12);
+  /* One color per category, checked for color-blind separation in light and dark */
+  --cat-vehicle: #257de0;
+  --cat-home: #f47230;
+  --cat-hobby: #00b894;
+  --cat-health: #f2a600;
+  --cat-other: #ee7fac;
   --radius: 12px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   -webkit-text-size-adjust: 100%;
@@ -33,6 +39,11 @@
     --blue: #0a84ff;
     --warn: #ffb340;
     --bad: #ff6961;
+    --cat-vehicle: #338ced;
+    --cat-home: #e76624;
+    --cat-hobby: #00a888;
+    --cat-health: #d28e05;
+    --cat-other: #e24d8b;
   }
 }
 
@@ -53,12 +64,14 @@ header {
   top: 0;
   z-index: 1;
   padding: 12px 20px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   background: color-mix(in srgb, var(--background) 85%, transparent);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
 }
 
-header { display: flex; justify-content: space-between; align-items: center; }
 header .settings { font-size: 24px; text-decoration: none; padding: 4px 0 4px 12px; }
 header h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
 
@@ -81,6 +94,8 @@ h3 {
   text-transform: uppercase;
   color: var(--muted);
 }
+
+h3 a { text-transform: none; text-decoration: none; font-size: 15px; }
 
 small { display: block; font-size: 13px; color: var(--muted); }
 
@@ -110,10 +125,9 @@ a { color: var(--blue); }
 
 /* Lists */
 
+.list, .badges, .legend, .bars, .odds, .picks { margin: 0; padding: 0; list-style: none; }
+
 .list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
   background: var(--surface);
   border-radius: var(--radius);
   overflow: hidden;
@@ -153,10 +167,17 @@ a { color: var(--blue); }
   vertical-align: 2px;
 }
 
-.meter { height: 6px; margin: 8px 0 4px; border-radius: 3px; background: var(--separator); overflow: hidden; }
-.meter span { display: block; height: 100%; background: var(--accent); }
-.meter.warn span { background: var(--warn); }
-.meter.bad span { background: var(--bad); }
+/* How far along something is. A gauge is one that should go down. */
+.meter, .gauge { height: 6px; margin: 8px 0 4px; border-radius: 3px; background: var(--separator); overflow: hidden; }
+.meter span, .gauge span { display: block; height: 100%; background: var(--accent); }
+.gauge span { border-radius: 3px; background: var(--muted); }
+.gauge.good span { background: var(--accent); }
+.gauge.warn span { background: var(--warn); }
+.gauge.bad span { background: var(--bad); }
+.gauge-label.warn { color: var(--warn); }
+.gauge-label.bad { color: var(--bad); }
+.summary .gauge { margin-top: 12px; }
+.row small + .meter { margin: 6px 0 4px; }
 
 /* Panels and breakdowns */
 
@@ -183,6 +204,7 @@ section > .breakdown { margin: 0; }
 .alert:first-child { margin-top: 0; }
 .alert + .alert { margin-top: -20px; }
 .alert.bad { background: var(--bad-soft); }
+.alert.good { background: var(--accent-soft); }
 
 /* Strategy picker */
 
@@ -247,11 +269,9 @@ input, textarea {
 }
 
 input[type="range"] { padding: 0; border: none; background: none; accent-color: var(--accent); }
-input[type="date"], input[type="month"] { min-height: 46px; -webkit-appearance: none; appearance: none; }
 
 .whatif-row { display: grid; grid-template-columns: 1fr 96px; gap: 12px; align-items: center; }
 
-.fields .note { margin: -8px 0 0; }
 .whatif { margin: 12px 0 0; }
 
 textarea { display: block; resize: vertical; field-sizing: content; min-height: 120px; line-height: 1.35; }
@@ -282,11 +302,17 @@ dialog header {
 }
 
 dialog header h2 { font-size: 17px; text-transform: capitalize; }
+form:is([data-kind="payment"], [data-kind="sale"], [data-kind="listing"], [data-kind="offer"], [data-kind="odds"]) h2 { text-transform: none; }
 dialog header .link:last-child { justify-self: end; }
 dialog header .link:first-child { justify-self: start; }
 
 .fields { display: grid; gap: 16px; }
-.error { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--bad-soft); color: var(--bad); }
+form:is([data-kind="offer"], [data-kind="odds"]) .fields { grid-template-columns: 1fr 1fr; align-items: start; }
+
+.error, .added, .caution { padding: 10px 12px; border-radius: 10px; }
+.error { margin: 0 0 12px; background: var(--bad-soft); color: var(--bad); }
+.added { margin: 0 0 12px; background: var(--accent-soft); font-size: 15px; }
+.caution { background: var(--warn-soft); font-size: 15px; }
 
 /* Empty state */
 
@@ -319,6 +345,7 @@ nav a {
   font-size: 11px;
   font-weight: 500;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 nav a span { font-size: 22px; filter: grayscale(1); opacity: 0.6; }
@@ -334,7 +361,7 @@ nav a[aria-current] span { filter: none; opacity: 1; }
 
 .check { margin-bottom: 20px; }
 .check.past { opacity: 0.55; }
-.check-head { display: flex; justify-content: space-between; align-items: end; margin: 0 4px 8px; }
+.check-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 4px 8px; }
 .check-head .amount { font-size: 20px; }
 .check-head .who { color: var(--text); font-weight: 500; }
 .row.leftover { background: var(--accent-soft); }
@@ -343,19 +370,14 @@ nav a[aria-current] span { filter: none; opacity: 1; }
 .row.short .amount { color: var(--bad); }
 .row.hold { background: var(--warn-soft); }
 
-.alert.good { background: var(--accent-soft); }
-h3 a { text-transform: none; text-decoration: none; font-size: 15px; }
-
 /* Maintenance */
 
 .subnav { display: flex; justify-content: space-between; margin-bottom: 16px; }
-.subnav .link { font-size: 17px; }
 .summary h2 .inline { display: inline; font-size: 15px; font-weight: 400; }
 .muted-stats dt { color: var(--muted); opacity: 1; }
 .callout .wide { margin-top: 12px; }
 .wide.first { margin-top: 0; }
 .note.center { text-align: center; }
-nav a { white-space: nowrap; }
 
 /* Savings */
 
@@ -363,7 +385,6 @@ nav a { white-space: nowrap; }
 .savings-whatif p { margin: 12px 0 0; }
 .savings-whatif .breakdown { margin: 12px 0 0; }
 .savings-whatif .breakdown dd { font-weight: 600; }
-.caution { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); font-size: 15px; }
 
 /* Checking things off */
 
@@ -396,9 +417,7 @@ nav a { white-space: nowrap; }
 
 .row.done strong { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
 .row.done .amount { color: var(--muted); }
-.row.leftover.done .amount { color: var(--muted); }
 
-.check-head { align-items: center; gap: 12px; }
 .check-head .grow { flex: 1; cursor: pointer; }
 .check-head.done > .grow > strong { color: var(--muted); }
 .check.current .check-head strong { color: var(--accent); }
@@ -418,8 +437,6 @@ dialog .fields h3 { margin: 8px 0 -8px; }
 
 /* Would a lower rate help? */
 
-form[data-kind="offer"] header h2 { text-transform: none; }
-form[data-kind="offer"] .fields { grid-template-columns: 1fr 1fr; align-items: start; }
 form[data-kind="offer"] div.field { grid-column: 1 / -1; }
 [data-offer-result] { margin-top: 20px; scroll-margin-top: 72px; } /* clears the form's header */
 [data-offer-result] .note { margin: 12px 4px 0; }
@@ -468,7 +485,6 @@ form[data-kind="offer"] div.field { grid-column: 1 / -1; }
   8%, 85% { opacity: 1; transform: translate(-50%, 0); }
   100% { opacity: 0; transform: translate(-50%, 0); }
 }
-dialog form[data-kind="payment"] header h2 { text-transform: none; }
 
 /* Due dates */
 
@@ -488,7 +504,7 @@ dialog form[data-kind="payment"] header h2 { text-transform: none; }
 
 .recap-ready { margin: 0 0 16px; background: var(--accent-soft); color: var(--accent); font-size: 16px; }
 
-.badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 0; }
 .badges li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; border-radius: var(--radius); background: var(--surface); text-align: center; }
 .badges .emoji { font-size: 30px; line-height: 1.1; }
 .badges strong { font-size: 13px; line-height: 1.2; }
@@ -507,24 +523,6 @@ dialog form[data-kind="payment"] header h2 { text-transform: none; }
 .recap-stats dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .recap-line { margin: 8px 4px; font-size: 15px; }
 .chip { display: inline-block; margin: 0 6px 6px 0; padding: 4px 10px; border-radius: 99px; background: var(--accent-soft); font-size: 13px; font-weight: 600; }
-
-/* Category colors: fixed per category, validated for color-blind separation in both modes */
-
-:root { --cat-vehicle: #257de0; --cat-home: #f47230; --cat-hobby: #00b894; --cat-health: #f2a600; --cat-other: #ee7fac; }
-@media (prefers-color-scheme: dark) {
-  :root { --cat-vehicle: #338ced; --cat-home: #e76624; --cat-hobby: #00a888; --cat-health: #d28e05; --cat-other: #e24d8b; }
-}
-
-/* Credit-line gauge: heading to 0% */
-
-.gauge { height: 6px; margin: 8px 0 4px; border-radius: 3px; background: var(--separator); overflow: hidden; }
-.gauge span { display: block; height: 100%; border-radius: 3px; background: var(--muted); transition: width 0.6s ease; }
-.gauge.good span { background: var(--accent); }
-.gauge.warn span { background: var(--warn); }
-.gauge.bad span { background: var(--bad); }
-.gauge-label.warn { color: var(--warn); }
-.gauge-label.bad { color: var(--bad); }
-.summary .gauge { margin-top: 12px; }
 
 /* Choices that wrap (categories, accounts) */
 
@@ -556,10 +554,10 @@ dialog form[data-kind="payment"] header h2 { text-transform: none; }
 .chart .hit { fill: transparent; cursor: pointer; }
 .chart .hit:active { fill: var(--separator); }
 .chart-detail { margin: 8px 0 0; font-size: 13px; color: var(--muted); min-height: 1.35em; }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 .legend li { white-space: nowrap; display: flex; align-items: center; gap: 5px; }
 .swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; }
-.bars { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.bars { display: grid; gap: 8px; }
 .bars li { display: grid; grid-template-columns: minmax(90px, 35%) 1fr auto; align-items: center; gap: 8px; font-size: 14px; }
 .bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-track { height: 10px; }
@@ -587,10 +585,8 @@ dialog form[data-kind="payment"] header h2 { text-transform: none; }
 
 /* The odds engine */
 
-form[data-kind="odds"] header h2 { text-transform: none; }
 form[data-kind="odds"] h3 { margin-top: 24px; }
-form[data-kind="odds"] .fields { grid-template-columns: 1fr 1fr; align-items: start; }
-.odds { display: grid; gap: 12px; margin: 16px 0; padding: 0; list-style: none; }
+.odds { display: grid; gap: 12px; margin: 16px 0; }
 .odds li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 15px; }
 .odds li strong { font-variant-numeric: tabular-nums; }
 .odds .meter { grid-column: 1 / -1; margin: 0; }
@@ -603,8 +599,6 @@ form[data-kind="odds"] .fields { grid-template-columns: 1fr 1fr; align-items: st
 .selling { flex: none; display: grid; gap: 8px; }
 .selling button { padding: 7px 16px; border: none; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 15px; font-weight: 600; }
 .selling .quiet { background: var(--background); color: var(--blue); }
-.added { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 15px; }
-form[data-kind="sale"] header h2, form[data-kind="listing"] header h2 { text-transform: none; }
 form[data-kind="listing"] .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 form[data-kind="listing"] .fields > * { grid-column: 1 / -1; }
 form[data-kind="listing"] label:has([name="brand"]), form[data-kind="listing"] label:has([name="size"]) { grid-column: auto; }
@@ -621,13 +615,9 @@ form[data-kind="listing"] label:has([name="brand"]), form[data-kind="listing"] l
 .photo[aria-busy] img { animation: working 1s ease-in-out infinite alternate; }
 @keyframes working { to { opacity: 0.35; } }
 .add-photo { display: grid; place-items: center; font-size: 28px; cursor: pointer; }
-.picks { margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; list-style: none; border-radius: 10px; background: var(--background); }
+.picks { max-height: 40vh; overflow-y: auto; border-radius: 10px; background: var(--background); }
 .picks label { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-bottom: 0.5px solid var(--separator); }
 .picks li:last-child label { border-bottom: none; }
 .picks span { flex: 1; }
 .picks small { margin: 0; }
 input[type="checkbox"] { flex: none; width: 22px; height: 22px; accent-color: var(--solid); }
-
-/* Races and competitions */
-
-.row small + .meter { margin: 6px 0 4px; }

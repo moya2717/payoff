@@ -246,7 +246,7 @@ function payoffOrder(plan) {
   return html`
     <section>
       <h3>Payoff order</h3>
-      <ol class="list timeline">
+      <ol class="list">
         ${cards.map(card => {
           const month = plan.payoffMonthFor(card.id)
           return html`

@@ -123,7 +123,7 @@ function stepRow(step, title, detail, className = "") {
   const differs = payment && step.amount > 0 && payment.amount !== step.amount
 
   return html`
-    <li class="row step ${className} ${payment ? "done" : ""}" data-action="pay" ${stepData(step)}>
+    <li class="row ${className} ${payment ? "done" : ""}" data-action="pay" ${stepData(step)}>
       ${tick(step)}
       <div class="grow">
         <strong>${title}</strong>
