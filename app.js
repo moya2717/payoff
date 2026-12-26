@@ -7,16 +7,16 @@ import { CheckIn } from "./check_in.js"
 import { buildCalendar } from "./calendar.js"
 import { renderToday } from "./today.js"
 import { renderPlan, renderWhatIf } from "./plan.js"
-import { renderPaychecks } from "./paychecks.js"
+import { renderPaychecks, renderPaymentForm } from "./paychecks.js"
 import { renderCards } from "./cards.js"
 import { renderBudget, renderSavingsWhatIf } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
-import { renderCloset, paidTo } from "./closet.js"
-import { FORMS, renderForm, readForm, photoInForm, renderPaymentForm, renderSaleForm, renderListingForm, renderCheckIn, readCheckIn, renderOfferForm, renderOddsForm } from "./forms.js"
-import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
-import { renderOdds, playingFutures } from "./odds.js"
-import { guessSetbacks } from "./odds_engine.js"
+import { renderCloset, renderSaleForm, renderListingForm, paidTo } from "./closet.js"
+import { FORMS, renderForm, readForm, photoInForm } from "./forms.js"
+import { renderCheckIn, readCheckIn } from "./balances.js"
+import { renderOfferForm, renderRateOffer, waitingForOffer } from "./lower_rate.js"
+import { renderOddsForm, renderOdds, playingFutures } from "./odds.js"
 import { html, parseNumber, typeDate, money, whole, plural } from "./helpers.js"
 import { renderRecap } from "./trophies.js"
 import { buildExpenseReport } from "./expense_report.js"
@@ -25,6 +25,8 @@ import { buildClosetList } from "./closet_list.js"
 import { monthKey } from "./wins.js"
 import { isoDate } from "./pay_schedule.js"
 import { Photos, PHOTO_BACKUP } from "./photos.js"
+import { share, sharePdf, shareJson, shareCalendar, copy, fileName } from "./sharing.js"
+import { toast } from "./toasts.js"
 
 // A screen that opens from a tab, rather than the tab bar, keeps that tab lit.
 const TABS = {
@@ -69,10 +71,15 @@ function showTab(tab) {
   window.scrollTo(0, 0)
 }
 
-function openForm(kind, id, defaults = {}) {
-  dialog.innerHTML = renderForm(kind, id ? ledger.find(kind, id) : defaults, { accounts: ledger.accountOptions })
+// Everything that opens does it here, over the screen or in place of an open sheet.
+function openSheet(contents) {
+  dialog.innerHTML = contents
   photos.show(dialog)
-  dialog.showModal()
+  if (!dialog.open) dialog.showModal()
+}
+
+function openForm(kind, id, defaults = {}) {
+  openSheet(renderForm(kind, id ? ledger.find(kind, id) : defaults, { accounts: ledger.accountOptions }))
   if (!id) dialog.querySelector("input:not([type=hidden])").focus()
 }
 
@@ -91,8 +98,7 @@ const actions = {
 
   pay(data) {
     const step = stepFrom(data)
-    dialog.innerHTML = renderPaymentForm({ ...step, payment: ledger.payment(step.key) }, { tracksChecking: ledger.tracks("checking"), today: today() })
-    dialog.showModal()
+    openSheet(renderPaymentForm({ ...step, payment: ledger.payment(step.key) }, { tracksChecking: ledger.tracks("checking"), today: today() }))
   },
 
   "undo-payment"({ key }) {
@@ -101,8 +107,7 @@ const actions = {
   },
 
   recap({ month = monthKey(new Date()) }) {
-    dialog.innerHTML = renderRecap(ledger.recap(month), { isCurrent: month === monthKey(new Date()) })
-    dialog.showModal()
+    openSheet(renderRecap(ledger.recap(month), { isCurrent: month === monthKey(new Date()) }))
     if (month === ledger.recapReady?.month) ledger.update({ recapSeen: month })
   },
 
@@ -113,11 +118,7 @@ const actions = {
   },
 
   // Closet for cash: bundles, what sold, and whether the money has gone to a card.
-  sell({ id }) {
-    const item = ledger.find("closet", id)
-    dialog.innerHTML = renderSaleForm(item, { paidTo: paidTo(ledger, item), today: today() })
-    dialog.showModal()
-  },
+  sell: ({ id }) => openSheet(renderSaleForm(ledger, ledger.find("closet", id), today())),
 
   "toggle-sent"({ id }) {
     if (ledger.unsent(ledger.find("closet", id)) > 0) ledger.sendSale(id)
@@ -134,17 +135,10 @@ const actions = {
 
   bundle({ id }) {
     const bundle = id && { ...ledger.find("closet", id), contents: ledger.contents({ id }).map(item => item.id) }
-    dialog.innerHTML = renderForm("bundle", bundle, { choices: ledger.bundleChoices(id) })
-    photos.show(dialog)
-    dialog.showModal()
+    openSheet(renderForm("bundle", bundle, { choices: ledger.bundleChoices(id) }))
   },
 
-  listing({ id }) {
-    const item = ledger.find("closet", id)
-    dialog.innerHTML = renderListingForm(item, { ...ledger.listing(item), photos: ledger.photosOf(item) })
-    photos.show(dialog)
-    dialog.showModal()
-  },
+  listing: ({ id }) => openSheet(renderListingForm(ledger, ledger.find("closet", id))),
 
   copy({ words }, button) {
     copy(ledger.listing(ledger.saveListing(readForm(button.form).record))[words], button)
@@ -166,8 +160,7 @@ const actions = {
 
   async "export-closet"() {
     const covers = [...ledger.inStock, ...ledger.sold].map(item => ledger.coverOf(item)).filter(Boolean)
-    const squares = await photos.squares(covers)
-    share(new File([buildClosetList(ledger, { squares })], `payoff-closet-${today()}.pdf`, { type: "application/pdf" }))
+    sharePdf("closet", buildClosetList(ledger, { squares: await photos.squares(covers) }))
   },
 
   // Done adding. Anything still typed in gets added too.
@@ -177,21 +170,16 @@ const actions = {
   },
 
   "check-in"() {
-    dialog.innerHTML = renderCheckIn(ledger.all("cards"), ledger.data.accounts, new CheckIn(ledger).steps)
-    dialog.showModal()
+    openSheet(renderCheckIn(ledger.all("cards"), ledger.data.accounts, new CheckIn(ledger).steps))
     dialog.querySelector("input[type=text]").focus()
   },
 
   "count-charges": ({ id, amount }) => ledger.save("cards", { id, monthlyCharges: Number(amount) }),
 
-  offer() {
-    dialog.innerHTML = renderOfferForm(ledger.plan().cards)
-    dialog.showModal()
-  },
+  offer: () => openSheet(renderOfferForm(ledger.plan().cards)),
 
   odds() {
-    dialog.innerHTML = renderOddsForm(playingFutures, { typed: ledger.data.setbacks, guesses: guessSetbacks(ledger) })
-    dialog.showModal()
+    openSheet(renderOddsForm(ledger))
     answerOdds()
   },
 
@@ -208,8 +196,7 @@ const actions = {
     button.form.querySelectorAll(`[data-show-when="${input.name}"]`).forEach(dependent => {
       dependent.hidden = !dependent.dataset.showValues.split(" ").includes(input.value)
     })
-    if (button.form.dataset.kind === "offer") answerOffer(button.form)
-    if (button.form.dataset.kind === "listing") rewriteListing(button.form)
+    asYouGo[button.form.dataset.kind]?.(button.form, input)
   },
 
   asset({ id }) {
@@ -236,13 +223,10 @@ const actions = {
   "export-expenses"({ category, assetId }) {
     const thing = assetId && ledger.find("assets", assetId)
     const name = fileName(thing?.name ?? category ?? "all")
-    const pdf = buildExpenseReport(ledger, { category: category || null, assetId: assetId || null })
-    share(new File([pdf], `payoff-expenses-${name}-${today()}.pdf`, { type: "application/pdf" }))
+    sharePdf(`expenses-${name}`, buildExpenseReport(ledger, { category: category || null, assetId: assetId || null }))
   },
 
-  "export-budget"() {
-    share(new File([buildBudgetReport(ledger)], `payoff-budget-report-${today()}.pdf`, { type: "application/pdf" }))
-  },
+  "export-budget": () => sharePdf("budget-report", buildBudgetReport(ledger)),
 
   "set-aside": ({ id, amount }) => ledger.setAsideFor(id, Number(amount)),
 
@@ -251,17 +235,10 @@ const actions = {
     render()
   },
 
-  calendar() {
-    share(new File([buildCalendar(ledger)], "payoff-calendar.ics", { type: "text/calendar" }))
-  },
+  calendar: () => shareCalendar(buildCalendar(ledger)),
 
   destroy({ kind, id }) {
-    const record = ledger.find(kind, id)
-    const count = kind === "assets" ? ledger.upkeepFor(id).length : 0
-    const sent = kind === "closet" && paidTo(ledger, record)
-    const inside = kind === "closet" && !record.soldOn && ledger.contents(record).length
-    const held = kind === "races" && ledger.raceFund(id).held
-    if (!confirm(inside ? `Take "${record.name}" apart? Its ${inside} items go back on the list, each on its own.` : `Delete "${record.name}"${count ? ` and its ${plural(count, "maintenance entry", "maintenance entries")}` : ""}?${sent ? ` The payment stays: ${sent}.` : ""}${held ? ` The ${money(held)} you set aside stays in savings.` : ""}`)) return
+    if (!confirm(beforeDeleting(kind, ledger.find(kind, id)))) return
     ledger.destroy(kind, id)
     dialog.close()
   },
@@ -270,14 +247,24 @@ const actions = {
     if (confirm("Erase all your cards, bills, budget, and closet from this phone? This can't be undone.")) ledger.reset()
   },
 
-  async "export-photos"() {
-    share(new File([await photos.export(ledger.photoIds)], `payoff-photos-${today()}.json`, { type: "application/json" }))
-  },
+  "export-photos": async () => shareJson("photos", await photos.export(ledger.photoIds)),
+  export: () => shareJson("backup", ledger.export())
+}
 
-  export() {
-    const name = `payoff-backup-${today()}.json`
-    share(new File([ledger.export()], name, { type: "application/json" }))
-  }
+// What goes with a record, and what stays behind.
+function beforeDeleting(kind, record) {
+  const { id, name } = record
+  const inside = kind === "closet" && !record.soldOn && ledger.contents(record).length
+  if (inside) return `Take "${name}" apart? Its ${inside} items go back on the list, each on its own.`
+
+  const entries = kind === "assets" ? ledger.upkeepFor(id).length : 0
+  const sent = kind === "closet" && paidTo(ledger, record)
+  const held = kind === "races" && ledger.raceFund(id).held
+  return [
+    `Delete "${name}"${entries ? ` and its ${plural(entries, "maintenance entry", "maintenance entries")}` : ""}?`,
+    sent && `The payment stays: ${sent}.`,
+    held && `The ${money(held)} you set aside stays in savings.`
+  ].filter(Boolean).join(" ")
 }
 
 function stepFrom({ key, type, ref, name, amount, check }) {
@@ -288,39 +275,6 @@ function earlier(a, b) { return a < b ? a : b }
 
 function today() { return isoDate(new Date()) }
 
-function fileName(text) { return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") }
-
-// On iPhone this opens the share sheet (Save to Files, AirDrop, Mail…).
-// Elsewhere it downloads the files and copies the words.
-async function share(fileOrFiles, text) {
-  const files = [fileOrFiles].flat()
-  const together = { ...(files.length && { files }), ...(text && { text }) }
-
-  if (navigator.canShare?.(together)) {
-    try { await navigator.share(together) } catch { /* cancelled */ }
-  } else {
-    files.forEach(download)
-    if (text) navigator.clipboard?.writeText(text).catch(() => {})
-  }
-}
-
-function download(file) {
-  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name })
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-}
-
-// The button itself says it worked, because a toast would hide behind the form.
-async function copy(text, button) {
-  try {
-    await navigator.clipboard.writeText(text)
-    button.textContent = "Copied ✓"
-  } catch {
-    button.textContent = "Couldn't copy"
-  }
-  setTimeout(() => { button.textContent = "Copy" }, 1500)
-}
-
 function photosToShare(item) { return photos.files(ledger.photosOf(item), fileName(item.name) || "item") }
 
 document.addEventListener("click", event => {
@@ -330,6 +284,15 @@ document.addEventListener("click", event => {
   actions[target.dataset.action]?.(target.dataset, target)
 })
 
+// Most forms save a record of their own kind. These do something else with it.
+const saves = {
+  payment: record => ledger.markDone({ ...record, refId: record.refId || null }),
+  checkin: record => ledger.checkIn(record),
+  sale: record => ledger.save("closet", record),
+  bundle: record => ledger.saveBundle(record),
+  listing: record => ledger.saveListing(record)
+}
+
 dialog.addEventListener("submit", event => {
   event.preventDefault()
   const form = event.target
@@ -337,16 +300,10 @@ dialog.addEventListener("submit", event => {
   if (kind === "offer") return showAnswer(form)
   if (kind === "odds") return runAgain(form)
 
-  const { record, error, ...checkIn } = kind === "checkin" ? readCheckIn(form) : readForm(form)
-
+  const { record, error } = kind === "checkin" ? readCheckIn(form) : readForm(form)
   if (error) return showError(form, error)
 
-  if (kind === "payment") ledger.markDone({ ...record, refId: record.refId || null })
-  else if (kind === "checkin") ledger.checkIn(checkIn)
-  else if (kind === "sale") ledger.save("closet", record)
-  else if (kind === "bundle") ledger.saveBundle(record)
-  else if (kind === "listing") ledger.saveListing(record)
-  else ledger.save(kind, record)
+  saves[kind] ? saves[kind](record) : ledger.save(kind, record)
   if (FORMS[kind]?.another && !record.id) return nextOne(form, record)
   dialog.close()
 })
@@ -383,7 +340,7 @@ dialog.addEventListener("change", event => {
       ledger.forgetPhoto(id)
       const message = `Photo not saved. ${error.message}`
       if (form.isConnected && dialog.open) showError(form, message)
-      else celebrate(`📷 ${message}`)
+      else toast(`📷 ${message}`)
     })
   }
   photos.show(form)
@@ -428,14 +385,18 @@ function sweepPhotos() {
 dialog.addEventListener("close", sweepPhotos)
 ledger.addEventListener("change", sweepPhotos)
 
+// Forms that answer while you're still filling them in. Nothing gets saved.
+const asYouGo = {
+  offer: form => answerOffer(form),
+  listing: (form, field) => { if (!("written" in field.dataset)) rewriteListing(form) },
+  checkin: checkOffWhatLanded
+}
+dialog.addEventListener("input", ({ target }) => asYouGo[target.form?.dataset.kind]?.(target.form, target))
+
 // A listing's words follow its details as you type them, until you change the
 // words yourself. Clearing a box gives it back.
-dialog.addEventListener("input", event => {
-  const { form, dataset } = event.target
-  if (form?.dataset.kind === "listing" && !("written" in dataset)) rewriteListing(form)
-})
-dialog.addEventListener("change", event => {
-  if (event.target.form?.dataset.kind === "listing") rewriteListing(event.target.form)
+dialog.addEventListener("change", ({ target }) => {
+  if (target.form?.dataset.kind === "listing") rewriteListing(target.form)
 })
 
 function rewriteListing(form) {
@@ -474,11 +435,6 @@ main.addEventListener("input", event => {
   main.querySelector("[data-savings-result]").innerHTML = renderSavingsWhatIf(ledger, parseNumber(event.target.value))
 })
 
-// "Would a lower rate help?" answers as you type, too. Nothing gets saved.
-dialog.addEventListener("input", event => {
-  if (event.target.form?.dataset.kind === "offer") answerOffer(event.target.form)
-})
-
 function answerOffer(form, ifIncomplete = () => waitingForOffer) {
   const { record, error } = readForm(form)
   form.querySelector("[data-offer-result]").innerHTML = error ? ifIncomplete(error) : renderRateOffer(ledger, record)
@@ -486,15 +442,14 @@ function answerOffer(form, ifIncomplete = () => waitingForOffer) {
 
 // As you type your balances, what they say went through checks itself off. Whatever
 // you tap yourself stays the way you left it.
-dialog.addEventListener("input", ({ target }) => {
-  if (target.form?.dataset.kind !== "checkin") return
-  if (target.name === "done") return target.dataset.yours = "yes"
+function checkOffWhatLanded(form, field) {
+  if (field.name === "done") return field.dataset.yours = "yes"
 
-  const { error, ...typed } = readCheckIn(target.form)
+  const { record, error } = readCheckIn(form)
   if (error) return
-  const { likely } = new CheckIn(ledger, typed)
-  target.form.querySelectorAll("[name=done]:not([data-yours])").forEach(box => { box.checked = likely.includes(box.value) })
-})
+  const { likely } = new CheckIn(ledger, record)
+  form.querySelectorAll("[name=done]:not([data-yours])").forEach(box => { box.checked = likely.includes(box.value) })
+}
 
 // Tapping Check puts the keyboard away and brings the answer into view.
 function showAnswer(form) {
@@ -559,7 +514,7 @@ async function restore(input) {
     if (backup.startsWith(PHOTO_BACKUP)) {
       const count = await photos.import(JSON.parse(backup))
       render()
-      celebrate(`📷 ${plural(count, "photo")} restored`)
+      toast(`📷 ${plural(count, "photo")} restored`)
     } else if (confirm("Replace everything on this phone with the backup?")) {
       ledger.import(backup)
       showTab("today")
@@ -571,37 +526,19 @@ async function restore(input) {
 }
 
 ledger.addEventListener("change", render)
-ledger.addEventListener("paidoff", ({ detail: card }) => celebrate(`⚔️ Boss defeated: ${card.name}! 🎉`))
+ledger.addEventListener("paidoff", ({ detail: card }) => toast(`⚔️ Boss defeated: ${card.name}! 🎉`))
 ledger.addEventListener("badges", ({ detail: badges }) => {
-  celebrate(badges.length === 1 ? `🏅 New badge: ${badges[0].emoji} ${badges[0].name}` : `🏅 ${badges.length} new badges! See them on the Cards tab`)
+  toast(badges.length === 1 ? `🏅 New badge: ${badges[0].emoji} ${badges[0].name}` : `🏅 ${badges.length} new badges! See them on the Cards tab`)
 })
 
 // Every card payment says what it bought you.
 ledger.addEventListener("impact", ({ detail: { impact } }) => {
   const days = Math.round(impact.days)
   const interest = impact.interest >= 1 ? `${whole(impact.interest)} less interest` : ""
-  if (days >= 1) celebrate(`⏩ ${plural(days, "day")} closer to debt-free${interest ? ` · ${interest}` : ""}`)
-  else if (interest) celebrate(`💸 ${interest}`)
-  else celebrate("✓ Every dollar counts")
+  if (days >= 1) toast(`⏩ ${plural(days, "day")} closer to debt-free${interest ? ` · ${interest}` : ""}`)
+  else if (interest) toast(`💸 ${interest}`)
+  else toast("✓ Every dollar counts")
 })
-
-// Short messages that fade away on their own, one at a time.
-const toasts = []
-function celebrate(message) {
-  toasts.push(message)
-  if (toasts.length === 1) showNextToast()
-}
-
-function showNextToast() {
-  if (!toasts.length) return
-  const toast = Object.assign(document.createElement("div"), { className: "toast", textContent: toasts[0], role: "status" })
-  document.body.append(toast)
-  setTimeout(() => {
-    toast.remove()
-    toasts.shift()
-    showNextToast()
-  }, 3200)
-}
 
 window.addEventListener("hashchange", render)
 

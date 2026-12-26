@@ -5,6 +5,7 @@
 
 import { addMonths, firstOfMonth, startOfDay, addDays, parseDate } from "./pay_schedule.js"
 import { html, money, brief, shortDate, weekdayDate, plural, sum, longMonthYear } from "./helpers.js"
+import { FORMS, sheet, renderFields } from "./forms.js"
 
 export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   const payroll = ledger.payroll
@@ -157,4 +158,32 @@ export function paydaysNeeded(ledger) {
       <button class="primary wide" data-action="tab" data-tab="budget">Set up income</button>
     </section>
   `
+}
+
+const EFFECTS = {
+  paycheck: "Adds it to checking.",
+  bill: "Takes it out of checking.",
+  card: "Takes it out of checking and lowers the card's balance.",
+  pastdue: "Takes it out of checking and lowers the card's balance. Your card counts as caught up.",
+  extra: "Takes it out of checking and lowers the card's balance.",
+  savings: "Moves it from checking to savings."
+}
+
+// Checking something off with the real amount and date, or changing what you entered.
+export function renderPaymentForm(step, { tracksChecking = false, today }) {
+  const { key, type, name, refId, payment } = step
+  const received = type === "paycheck"
+  const fields = FORMS.payment.fields.map(field => field.name === "amount" && received ? { ...field, label: "Amount received" } : field)
+  const record = { ...step, amount: payment?.amount ?? step.amount, on: payment?.on ?? today }
+  const editKind = { bill: "bills", card: "cards", pastdue: "cards" }[type]
+  const effect = tracksChecking ? EFFECTS[type]
+    : ["card", "extra", "pastdue"].includes(type) ? "Lowers the card's balance. Add your checking balance and Payoff will track it too."
+    : "Add your checking balance, and Payoff keeps it up to date as you check things off."
+
+  return sheet("payment", { title: name, submit: received ? "Received" : "Paid" }, html`
+    <div class="fields">${renderFields(fields, record)}</div>
+    <p class="note">${effect}</p>
+    ${payment ? html`<button type="button" class="danger wide" data-action="undo-payment" data-key="${key}">${received ? "Not received yet" : "Not paid yet"}</button>` : ""}
+    ${editKind ? html`<button type="button" class="secondary wide" data-action="edit" data-kind="${editKind}" data-id="${refId}">Edit ${type === "bill" ? "bill" : "card"} details</button>` : ""}
+  `)
 }

@@ -3,6 +3,7 @@
 
 import { html, money, shortDate, isSet, sum, whole, plural } from "./helpers.js"
 import { parseDate } from "./pay_schedule.js"
+import { FORMS, sheet, renderFields } from "./forms.js"
 
 export function renderCloset(ledger) {
   const { inStock, sold } = ledger
@@ -168,4 +169,48 @@ function emptyState() {
       <button class="primary wide" data-action="new" data-kind="closet">Add items</button>
     </section>
   `
+}
+
+// Marking something sold, or changing a sale.
+export function renderSaleForm(ledger, item, today) {
+  const sent = paidTo(ledger, item)
+  const record = item.soldOn ? item : { ...item, soldFor: item.asking, soldOn: today }
+
+  return sheet("sale", { title: item.name, id: item.id, submit: item.soldOn ? "Save" : "Sold" }, html`
+    <div class="fields">${renderFields(FORMS.sale.fields, record)}</div>
+    ${sent ? html`<p class="note">${sent}. If that changed, untick this sale and tick it again.</p>` : ""}
+    ${item.soldOn ? html`
+      <button type="button" class="secondary wide" data-action="restock" data-id="${item.id}">Not sold, put it back in stock</button>
+      <button type="button" class="danger wide" data-action="destroy" data-kind="closet" data-id="${item.id}">Delete item</button>` : ""}
+  `)
+}
+
+// The details up top, and the words they make underneath, ready to change, copy, or share.
+export function renderListingForm(ledger, item) {
+  const { written, title, description, outdated } = ledger.listing(item)
+  const photos = ledger.photosOf(item)
+  const details = renderFields(FORMS.listing.fields, item).slice(0, -2) // the words get boxes of their own
+
+  return sheet("listing", { title: item.name, id: item.id }, html`
+    <div class="fields">
+      ${photos.length ? html`<div class="photos">${photos.map(id => html`<div class="photo"><img data-photo="${id}" data-size="full" alt=""></div>`)}</div>` : ""}
+      ${details}
+
+      <div class="field words">
+        <span>Title <button type="button" class="link" data-action="copy" data-words="title">Copy</button></span>
+        <input name="title" type="text" value="${title}" data-written="${written.title}" aria-label="Title" enterkeyhint="next" autocomplete="off">
+      </div>
+      <div class="field words">
+        <span>Description <button type="button" class="link" data-action="copy" data-words="description">Copy</button></span>
+        <textarea name="description" rows="8" data-written="${written.description}" aria-label="Description" placeholder="Add a detail above, or type your own.">${description}</textarea>
+        <small>Change anything you like. Clear a box to have it written again.</small>
+      </div>
+      ${outdated ? html`<p class="caution">This item changed after you wrote your own words. Check that they still fit.</p>` : ""}
+    </div>
+
+    <button type="button" class="primary wide" data-action="share-listing">${photos.length ? "Share photos and words" : "Share"}</button>
+    ${photos.length
+      ? html`<button type="button" class="secondary wide" data-action="share-photos" data-id="${item.id}">Save or share just the photos</button>`
+      : html`<p class="note">No photo yet. Tap the item in the closet to add one.</p>`}
+  `)
 }

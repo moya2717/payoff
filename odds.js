@@ -1,7 +1,8 @@
 // The odds engine's screens: a way in on the Plan tab, and the answer.
 
-import { OddsEngine, surprisesInLog } from "./odds_engine.js"
+import { OddsEngine, guessSetbacks, surprisesInLog } from "./odds_engine.js"
 import { STRATEGIES } from "./payoff_plan.js"
+import { FORMS, sheet, renderFields } from "./forms.js"
 import { html, monthYear, whole } from "./helpers.js"
 
 const SURE = "over 99%"
@@ -20,6 +21,19 @@ export function oddsPanel(plan) {
       <button class="secondary" data-action="odds">Run it</button>
     </section>
   `
+}
+
+// Your odds up top, and the guesses behind them below, ready to change.
+export function renderOddsForm(ledger) {
+  const guesses = guessSetbacks(ledger)
+  const fields = FORMS.odds.fields.map(field => ({ ...field, placeholder: guesses[field.name] }))
+
+  return sheet("odds", { title: "The odds engine", cancel: "Close", submit: "Run" }, html`
+    <div data-odds-result aria-live="polite">${playingFutures}</div>
+    <h3>What could go wrong</h3>
+    <div class="fields">${renderFields(fields, ledger.data.setbacks)}</div>
+    <p class="note">The gray numbers are guesses. Type your own and tap Run, or clear one to go back to the guess.</p>
+  `)
 }
 
 export function renderOdds(ledger) {

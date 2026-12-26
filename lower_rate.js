@@ -3,9 +3,21 @@
 
 import { RateOffer } from "./rate_offer.js"
 import { STRATEGIES } from "./payoff_plan.js"
+import { FORMS, sheet, renderFields } from "./forms.js"
 import { html, money, percent, monthYear, duration, whole } from "./helpers.js"
 
 export const waitingForOffer = html`<p class="note">Type in the offer, and the answer shows up here. This only tries it out. Your cards and plan stay as they are.</p>`
+
+// Type in an offer, and the answer shows up under it as you go.
+export function renderOfferForm(cards) {
+  const names = cards.map(card => ({ value: card.id, label: card.name }))
+  const choices = names.length > 1 ? [{ value: "", label: "Whichever helps most" }, ...names] : [{ ...names[0], value: "" }]
+
+  return sheet("offer", { title: "Lower-rate check", cancel: "Close", submit: "Check" }, html`
+    <div class="fields">${renderFields(FORMS.offer.fields, {}, { cards: choices })}</div>
+    <div data-offer-result aria-live="polite">${waitingForOffer}</div>
+  `)
+}
 
 // Re-rendered live as you type, without redrawing the form.
 export function renderRateOffer(ledger, { cardId, lowerRate, lowerMonths, ...typed }) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { Ledger } from "./ledger.js"
 import { writeListing } from "./listing.js"
 import { renderCloset } from "./closet.js"
-import { renderListingForm } from "./forms.js"
+import { renderListingForm } from "./closet.js"
 
 const closetWith = items => {
   const saved = new Map([["payoff.ledger", JSON.stringify({ closet: items })]])
@@ -91,7 +91,7 @@ test("only what's in stock gets a listing, and its words are just text", () => {
   assert.equal(String(renderCloset(ledger)).split(`data-action="listing"`).length, 2)
 
   const item = ledger.find("closet", "jacket")
-  const form = String(renderListingForm(item, { ...ledger.listing(item), photos: ledger.photosOf(item) }))
+  const form = String(renderListingForm(ledger, item))
   assert.doesNotMatch(form, /<b>/)
   assert.match(form, /Share photos and words/)
 })
