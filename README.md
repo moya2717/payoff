@@ -65,6 +65,10 @@ Settings, backups, and reports are behind the gear.
   to switch a photo back. They stay on your phone, shrunk, with a backup file of
   their own (Settings). Sell a pile as one: say how many pieces it is, or bundle
   items already on the list, and take the bundle apart if it doesn't sell.
+- **Listing writer** (Closet for cash): tap Listing on any item to get a title and a
+  description to post. Add the brand, size, condition, or anything worth mentioning,
+  and the words follow; what you leave blank stays out. Change them, copy them, or
+  share them with the photos. A bundle lists what's in it.
 - **What if I paid more?**: a slider showing how much sooner you'd be debt-free,
   and how much interest you'd save, with an extra $25 to $1,000 a month.
 - **Money weather** (Today tab): the next two weeks of your checking account, a
@@ -180,6 +184,7 @@ one-person framework"):
   - `calendar.js`: the .ics calendar export.
   - `upkeep.js`: maintenance totals for the things you own.
   - `closet_list.js`: the closet, ready to print.
+  - `listing.js`: writes the words for selling something, from what you entered.
   - `photos.js`: closet photos, in a store of their own so they can never crowd out your money.
   - `cutout.js`: finds the clothes in a photo, on the phone. It's the one place we
     didn't write it all ourselves: it runs [U²-Net](https://github.com/xuebinqin/U-2-Net)
@@ -205,7 +210,7 @@ ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, card_status.js, wins.js,
 money_weather.js, odds_engine.js,
 calendar.js, upkeep.js, pdf_document.js,
-expense_report.js, closet_list.js, photos.js,
+expense_report.js, closet_list.js, listing.js, photos.js,
 cutout.js, cutout_worker.js
                         the business logic (models, all tested)
 today.js, plan.js, paychecks.js,

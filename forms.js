@@ -1,5 +1,5 @@
 // One <dialog>, ten kinds of records, plus checking off a payment, marking something
-// sold, the monthly check-in, trying out a lower rate, and running your odds. Each kind is described by its fields;
+// sold, writing its listing, the monthly check-in, trying out a lower rate, and running your odds. Each kind is described by its fields;
 // the form is built from that description, so adding a field is one line.
 //
 // Everything is typed on the number pad or tapped. No wheels, no pickers:
@@ -9,6 +9,7 @@
 import { FREQUENCIES } from "./pay_schedule.js"
 import { CATEGORIES, ENTRY_TYPES, REPEATS } from "./upkeep.js"
 import { waitingForOffer } from "./lower_rate.js"
+import { CONDITIONS } from "./listing.js"
 import { html, isSet, money as dollars, parseNumber, parseTypedDate, parseTypedMonth, showDate, showMonth } from "./helpers.js"
 
 const money = { type: "money", inputmode: "decimal", placeholder: "0.00" }
@@ -140,6 +141,20 @@ export const FORMS = {
     ]
   },
 
+  // What a buyer wants to know, asked only once you're writing the listing. The
+  // title and description are written for you, and yours to change.
+  listing: {
+    noun: "listing",
+    fields: [
+      { name: "brand", label: "Brand", type: "text", placeholder: "Optional" },
+      { name: "size", label: "Size", type: "text", placeholder: "Optional" },
+      { name: "condition", label: "Condition", type: "choice", wrap: true, optional: true, options: CONDITIONS },
+      { name: "notes", label: "Worth mentioning", type: "text", capitalize: "sentences", placeholder: "Small mark on the cuff, runs big…" },
+      { name: "title", label: "Title", type: "text" },
+      { name: "description", label: "Description", type: "text" }
+    ]
+  },
+
   // Checking something off a paycheck, with the real amount and date.
   payment: {
     noun: "payment",
@@ -248,6 +263,44 @@ export function renderSaleForm(item, { paidTo, today }) {
       ${item.soldOn ? html`
         <button type="button" class="secondary wide" data-action="restock" data-id="${item.id}">Not sold, put it back in stock</button>
         <button type="button" class="danger wide" data-action="destroy" data-kind="closet" data-id="${item.id}">Delete item</button>` : ""}
+    </form>
+  `
+}
+
+// The details up top, and the words they make underneath, ready to change, copy, or share.
+export function renderListingForm(item, { written, title, description, outdated, photos }) {
+  const details = FORMS.listing.fields.filter(({ name }) => !(name in written))
+
+  return html`
+    <form method="dialog" data-kind="listing" novalidate>
+      <header>
+        <button type="button" class="link" data-action="close-dialog">Cancel</button>
+        <h2>${item.name}</h2>
+        <button type="submit" class="link strong">Save</button>
+      </header>
+
+      <input type="hidden" name="id" value="${item.id}">
+
+      <div class="fields">
+        ${photos.length ? html`<div class="photos">${photos.map(id => html`<div class="photo"><img data-photo="${id}" data-size="full" alt=""></div>`)}</div>` : ""}
+        ${details.map(field => renderField(field, item, details))}
+
+        <div class="field words">
+          <span>Title <button type="button" class="link" data-action="copy" data-words="title">Copy</button></span>
+          <input name="title" type="text" value="${title}" data-written="${written.title}" aria-label="Title" enterkeyhint="next" autocomplete="off">
+        </div>
+        <div class="field words">
+          <span>Description <button type="button" class="link" data-action="copy" data-words="description">Copy</button></span>
+          <textarea name="description" rows="8" data-written="${written.description}" aria-label="Description" placeholder="Add a detail above, or type your own.">${description}</textarea>
+          <small>Change anything you like. Clear a box to have it written again.</small>
+        </div>
+        ${outdated ? html`<p class="caution">This item changed after you wrote your own words. Check that they still fit.</p>` : ""}
+      </div>
+
+      <button type="button" class="primary wide" data-action="share-listing">${photos.length ? "Share photos and words" : "Share"}</button>
+      ${photos.length
+        ? html`<button type="button" class="secondary wide" data-action="share-photos" data-id="${item.id}">Save or share just the photos</button>`
+        : html`<p class="note">No photo yet. Tap the item in the closet to add one.</p>`}
     </form>
   `
 }
@@ -457,7 +510,7 @@ function renderField(field, record, fields, isLast, context = {}) {
         ${field.placeholder ? html`placeholder="${field.placeholder}"` : ""}
         enterkeyhint="${isLast ? "done" : "next"}"
         ${field.required ? html`required` : ""}
-        ${field.type === "text" ? html`autocapitalize="words"` : ""}
+        ${field.type === "text" ? html`autocapitalize="${field.capitalize ?? "words"}"` : ""}
         autocomplete="off">
       ${field.hint ? html`<small>${field.hint}</small>` : ""}
     </label>

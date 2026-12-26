@@ -12,6 +12,7 @@ import { PaycheckPlan } from "./paycheck_plan.js"
 import { upkeepSummary, byNewest, guessCategory, monthlySeries, totalsBy, expand, repeats } from "./upkeep.js"
 import { paymentStatus, dueCovered, dueCoveredBy } from "./card_status.js"
 import { BADGES, newBadges, onTimeStreak, monthKey, nextMonth } from "./wins.js"
+import { writeListing } from "./listing.js"
 import { round, isSet, sum } from "./helpers.js"
 
 const EMPTY = {
@@ -467,8 +468,32 @@ export class Ledger extends EventTarget {
     if (item) this.save("closet", { id: item.id, photos: item.photos.filter(photo => photo !== id) })
   }
 
-  // A bundle without a photo borrows one from what's inside.
-  coverOf(item) { return item.photos?.[0] ?? this.contents(item).find(inside => inside.photos?.length)?.photos[0] }
+  // A bundle's own photos, then those of what's inside.
+  photosOf(item) { return [item, ...this.contents(item)].flatMap(({ photos }) => photos ?? []) }
+  coverOf(item) { return this.photosOf(item)[0] }
+
+  // The words for selling an item: yours if you changed them, or else the app's,
+  // which keep up with the item. If it changed after you wrote yours, outdated says so.
+  listing(item) {
+    const written = writeListing(item, { contents: this.contents(item), pieces: this.pieces(item) })
+    return {
+      written,
+      title: item.title || written.title,
+      description: item.description || written.description,
+      outdated: Object.keys(written).some(words => item[words] && item.written?.[words] !== written[words])
+    }
+  }
+
+  // Words you didn't change aren't kept, so they never go stale.
+  saveListing({ title, description, ...details }) {
+    const { written } = this.listing({ ...this.find("closet", details.id), ...details })
+    return this.save("closet", {
+      ...details,
+      title: title === written.title ? "" : title,
+      description: description === written.description ? "" : description,
+      written
+    })
+  }
 
   // The card a sale's money goes to next.
   get saleCard() {

@@ -12,7 +12,7 @@ import { renderBudget, renderSavingsWhatIf } from "./budget.js"
 import { renderMore } from "./more.js"
 import { renderMaintenance } from "./maintenance.js"
 import { renderCloset, paidTo } from "./closet.js"
-import { FORMS, renderForm, readForm, photoInForm, renderPaymentForm, renderSaleForm, renderCheckIn, readCheckIn, renderOfferForm, renderOddsForm } from "./forms.js"
+import { FORMS, renderForm, readForm, photoInForm, renderPaymentForm, renderSaleForm, renderListingForm, renderCheckIn, readCheckIn, renderOfferForm, renderOddsForm } from "./forms.js"
 import { renderRateOffer, waitingForOffer } from "./lower_rate.js"
 import { renderOdds, playingFutures } from "./odds.js"
 import { guessSetbacks } from "./odds_engine.js"
@@ -132,6 +132,25 @@ const actions = {
     dialog.showModal()
   },
 
+  listing({ id }) {
+    const item = ledger.find("closet", id)
+    dialog.innerHTML = renderListingForm(item, { ...ledger.listing(item), photos: ledger.photosOf(item) })
+    photos.show(dialog)
+    dialog.showModal()
+  },
+
+  copy({ words }, button) {
+    copy(ledger.listing(ledger.saveListing(readForm(button.form).record))[words], button)
+  },
+
+  async "share-listing"(_, button) {
+    const item = ledger.saveListing(readForm(button.form).record)
+    const { title, description } = ledger.listing(item)
+    share(await photosToShare(item), [title, description].filter(Boolean).join("\n\n"))
+  },
+
+  "share-photos": async ({ id }) => share(await photosToShare(ledger.find("closet", id))),
+
   "remove-photo": ({ id }, { form }) => takeOff(id, form),
   "switch-background"({ id }, { form }) {
     form.querySelector(".error")?.remove()
@@ -180,6 +199,7 @@ const actions = {
       dependent.hidden = !dependent.dataset.showValues.split(" ").includes(input.value)
     })
     if (button.form.dataset.kind === "offer") answerOffer(button.form)
+    if (button.form.dataset.kind === "listing") rewriteListing(button.form)
   },
 
   asset({ id }) {
@@ -205,7 +225,7 @@ const actions = {
 
   "export-expenses"({ category, assetId }) {
     const thing = assetId && ledger.find("assets", assetId)
-    const name = (thing?.name ?? category ?? "all").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+    const name = fileName(thing?.name ?? category ?? "all")
     const pdf = buildExpenseReport(ledger, { category: category || null, assetId: assetId || null })
     share(new File([pdf], `payoff-expenses-${name}-${today()}.pdf`, { type: "application/pdf" }))
   },
@@ -257,17 +277,40 @@ function earlier(a, b) { return a < b ? a : b }
 
 function today() { return isoDate(new Date()) }
 
+function fileName(text) { return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") }
+
 // On iPhone this opens the share sheet (Save to Files, AirDrop, Mail…).
-// Elsewhere it downloads the file.
-async function share(file) {
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }) } catch { /* cancelled */ }
+// Elsewhere it downloads the files and copies the words.
+async function share(fileOrFiles, text) {
+  const files = [fileOrFiles].flat()
+  const together = { ...(files.length && { files }), ...(text && { text }) }
+
+  if (navigator.canShare?.(together)) {
+    try { await navigator.share(together) } catch { /* cancelled */ }
   } else {
-    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name })
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    files.forEach(download)
+    if (text) navigator.clipboard?.writeText(text).catch(() => {})
   }
 }
+
+function download(file) {
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name })
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+// The button itself says it worked, because a toast would hide behind the form.
+async function copy(text, button) {
+  try {
+    await navigator.clipboard.writeText(text)
+    button.textContent = "Copied ✓"
+  } catch {
+    button.textContent = "Couldn't copy"
+  }
+  setTimeout(() => { button.textContent = "Copy" }, 1500)
+}
+
+function photosToShare(item) { return photos.files(ledger.photosOf(item), fileName(item.name) || "item") }
 
 document.addEventListener("click", event => {
   const target = event.target.closest("[data-action]")
@@ -291,6 +334,7 @@ dialog.addEventListener("submit", event => {
   else if (kind === "checkin") ledger.checkIn(checkIn)
   else if (kind === "sale") ledger.save("closet", record)
   else if (kind === "bundle") ledger.saveBundle(record)
+  else if (kind === "listing") ledger.saveListing(record)
   else ledger.save(kind, record)
   if (FORMS[kind]?.another && !record.id) return nextOne(form, record)
   dialog.close()
@@ -373,6 +417,27 @@ function sweepPhotos() {
 dialog.addEventListener("close", sweepPhotos)
 ledger.addEventListener("change", sweepPhotos)
 
+// A listing's words follow its details as you type them, until you change the
+// words yourself. Clearing a box gives it back.
+dialog.addEventListener("input", event => {
+  const { form, dataset } = event.target
+  if (form?.dataset.kind === "listing" && !("written" in dataset)) rewriteListing(form)
+})
+dialog.addEventListener("change", event => {
+  if (event.target.form?.dataset.kind === "listing") rewriteListing(event.target.form)
+})
+
+function rewriteListing(form) {
+  const { record } = readForm(form)
+  const { written } = ledger.listing({ ...ledger.find("closet", record.id), ...record })
+
+  for (const [words, text] of Object.entries(written)) {
+    const box = form.elements[words]
+    if (["", box.dataset.written].includes(box.value.trim())) box.value = text
+    box.dataset.written = text
+  }
+}
+
 main.addEventListener("change", event => {
   if (event.target.dataset.setting) saveSetting(event.target)
   if (event.target.dataset.action === "import") restore(event.target)
@@ -450,7 +515,7 @@ document.addEventListener("focusin", event => {
 dialog.addEventListener("keydown", event => {
   if (event.key !== "Enter" || !event.target.matches("input[type=text]")) return
   event.preventDefault()
-  const inputs = [...dialog.querySelectorAll("input[type=text]")].filter(input => !input.closest("[hidden]"))
+  const inputs = [...dialog.querySelectorAll("input[type=text], textarea")].filter(input => !input.closest("[hidden]"))
   const next = inputs[inputs.indexOf(event.target) + 1]
   next ? next.focus() : dialog.querySelector("form").requestSubmit()
 })

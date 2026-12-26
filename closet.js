@@ -126,7 +126,10 @@ function stockRow(ledger, item) {
         <small>${isSet(item.asking) ? `Asking ${money(item.asking)}` : "No price yet"}</small>
         ${inside ? html`<small>${inside}</small>` : ""}
       </div>
-      <button class="sell" data-action="sell" data-id="${item.id}" aria-label="Mark sold: ${item.name}">Mark sold</button>
+      <div class="selling">
+        <button data-action="sell" data-id="${item.id}" aria-label="Mark sold: ${item.name}">Mark sold</button>
+        <button class="quiet" data-action="listing" data-id="${item.id}" aria-label="Write a listing: ${item.name}">Listing</button>
+      </div>
     </li>
   `
 }
