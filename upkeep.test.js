@@ -104,7 +104,7 @@ test("a monthly membership counts every payment from when it started until today
   assert.equal(paid[1].date, "2024-02-29")
   assert.equal(paid.at(-1).date, "2026-11-30")
   assert.ok(paid.every(payment => payment.recurring && payment.occurrenceOf === "g"))
-  assert.deepEqual(recurringSummary(gym, new Date(2026, 11, 7)), { count: 35, total: 1575, perMonth: 45, since: new Date(2024, 0, 31), ended: null })
+  assert.deepEqual(recurringSummary(gym, new Date(2026, 11, 7)), { count: 35, total: 1575, per: "month", ended: null })
 })
 
 test("a membership that ended stops counting", () => {
@@ -116,7 +116,7 @@ test("weekly and yearly repeat too; one-time entries are just themselves", () =>
   const now = new Date(2026, 11, 7)
   assert.equal(occurrences({ date: "2026-11-02", amount: 30, repeats: "weekly" }, now).length, 6)
   assert.equal(occurrences({ date: "2023-03-01", amount: 99, repeats: "yearly" }, now).length, 4)
-  assert.equal(recurringSummary({ date: "2023-03-01", amount: 120, repeats: "yearly" }, now).perMonth, 10)
+  assert.equal(recurringSummary({ date: "2023-03-01", amount: 120, repeats: "yearly" }, now).per, "year")
   const once = { date: "2026-01-01", amount: 5, repeats: "once" }
   assert.deepEqual(occurrences(once, now), [once])
   assert.deepEqual(occurrences({ date: "2027-01-01", amount: 5, repeats: "monthly" }, now), [])

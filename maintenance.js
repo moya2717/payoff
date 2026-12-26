@@ -5,7 +5,7 @@
 import { html, money, fullDate, whole, plural, sum } from "./helpers.js"
 import { closetRow } from "./closet.js"
 import { parseDate } from "./pay_schedule.js"
-import { CATEGORIES, ENTRY_TYPES, repeats, recurringSummary } from "./upkeep.js"
+import { CATEGORIES, ENTRY_TYPES, repeats, recurringSummary, yearOf } from "./upkeep.js"
 import { stackedMonths, countMonths, rankedBars } from "./charts.js"
 
 export function renderMaintenance(ledger, view = {}) {
@@ -159,9 +159,8 @@ function renderAsset(ledger, asset) {
 // A membership or subscription: what it costs, and what it's cost so far.
 function recurringRow(ledger, entry) {
   const summary = recurringSummary(entry)
-  const per = { weekly: "week", monthly: "month", yearly: "year" }[entry.repeats]
   const details = [
-    `${money(entry.amount)} a ${per} ${summary.ended ? `from ${fullDate(parseDate(entry.date))} to ${fullDate(parseDate(entry.endedOn))}` : `since ${fullDate(parseDate(entry.date))}`}`,
+    `${money(entry.amount)} a ${summary.per} ${summary.ended ? `from ${fullDate(parseDate(entry.date))} to ${fullDate(parseDate(entry.endedOn))}` : `since ${fullDate(parseDate(entry.date))}`}`,
     plural(summary.count, "payment"),
     entry.paidFrom ? `from ${ledger.accountName(entry.paidFrom)}` : null
   ].filter(Boolean).join(" · ")
@@ -207,8 +206,7 @@ function emptyState() {
 function byYear(entries) {
   const years = new Map()
   for (const entry of entries) {
-    const year = String(entry.date ?? "").slice(0, 4) || "No date"
-    years.set(year, [...(years.get(year) ?? []), entry])
+    years.set(yearOf(entry), [...(years.get(yearOf(entry)) ?? []), entry])
   }
   return [...years.entries()]
 }

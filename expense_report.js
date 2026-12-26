@@ -3,7 +3,7 @@
 // car, an insurance claim, a landlord, or just seeing it all in one place.
 
 import { PdfDocument } from "./pdf_document.js"
-import { CATEGORIES, ENTRY_TYPES, upkeepSummary, monthlySeries, totalsBy, repeats, recurringSummary } from "./upkeep.js"
+import { CATEGORIES, ENTRY_TYPES, upkeepSummary, monthlySeries, totalsBy, repeats, recurringSummary, yearOf } from "./upkeep.js"
 import { parseDate } from "./pay_schedule.js"
 import { INK, MUTED, RULE, TILE, MARGIN, PAGE_BOTTOM, CATEGORY_COLORS as COLORS, tiles as drawTiles, footers } from "./report_parts.js"
 import { monthYear, fullDate, money, whole, plural, shortMonth, sum } from "./helpers.js"
@@ -111,13 +111,12 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
     for (const entry of recurring) {
       ensure(32)
       const summary = recurringSummary(entry, now)
-      const per = { weekly: "week", monthly: "month", yearly: "year" }[entry.repeats]
       const thing = ledger.find("assets", entry.assetId)
       const span = summary.ended ? `${dateOf(entry.date)} to ${dateOf(entry.endedOn)}` : `since ${dateOf(entry.date)}, ongoing`
       pdf.circle(MARGIN + 4, y + 4, 3.5, COLORS[thing?.category ?? "other"])
       pdf.text(entry.name, MARGIN + 14, y + 8, { size: 10, bold: true, color: INK })
       pdf.text(money(summary.total), MARGIN + width, y + 8, { size: 10, bold: true, color: INK, align: "right" })
-      pdf.text([!asset && thing?.name, `${money(entry.amount)} a ${per}, ${span}`, entry.paidFrom && `from ${ledger.accountName(entry.paidFrom)}`].filter(Boolean).join(" · "), MARGIN + 14, y + 20, { size: 8, color: MUTED })
+      pdf.text([!asset && thing?.name, `${money(entry.amount)} a ${summary.per}, ${span}`, entry.paidFrom && `from ${ledger.accountName(entry.paidFrom)}`].filter(Boolean).join(" · "), MARGIN + 14, y + 20, { size: 8, color: MUTED })
       pdf.text(plural(summary.count, "payment"), MARGIN + width, y + 20, { size: 8, color: MUTED, align: "right" })
       y += 32
     }
@@ -137,16 +136,15 @@ export function buildExpenseReport(ledger, { category = null, assetId = null, no
   const chronological = records.filter(entry => !repeats(entry)).sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")))
   let year = null
   for (const entry of chronological) {
-    const entryYear = String(entry.date ?? "").slice(0, 4) || "No date"
     const thing = ledger.find("assets", entry.assetId)
     const details = [!asset && thing?.name, typeName(entry.type)].filter(Boolean).join(" · ")
     const notes = pdf.wrap(entry.notes, textWidth, 8)
     const height = 14 + (details ? 11 : 0) + notes.length * 10 + 8
 
-    if (entryYear !== year) {
+    if (yearOf(entry) !== year) {
       ensure(height + 26)
-      year = entryYear
-      const yearTotal = sum(chronological.filter(e => (String(e.date ?? "").slice(0, 4) || "No date") === year), "amount")
+      year = yearOf(entry)
+      const yearTotal = sum(chronological.filter(e => yearOf(e) === year), "amount")
       pdf.rect(MARGIN, y, width, 20, TILE)
       pdf.text(year, MARGIN + 8, y + 14, { size: 10, bold: true, color: INK })
       pdf.text(money(yearTotal), amountX - 8, y + 14, { size: 10, bold: true, color: INK, align: "right" })

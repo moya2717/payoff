@@ -40,10 +40,10 @@ export const REPEATS = {
   yearly: "Yearly"
 }
 
-const PER_MONTH = { weekly: 52 / 12, monthly: 1, yearly: 1 / 12 }
+const PER = { weekly: "week", monthly: "month", yearly: "year" }
 const MOST_PAYMENTS = 1000
 
-export function repeats(entry) { return Boolean(PER_MONTH[entry.repeats]) }
+export function repeats(entry) { return Boolean(PER[entry.repeats]) }
 
 // Each payment an entry stands for, up to today. A one-time entry is itself.
 export function occurrences(entry, now = new Date()) {
@@ -65,15 +65,14 @@ export function occurrences(entry, now = new Date()) {
 
 export function expand(entries, now = new Date()) { return entries.flatMap(entry => occurrences(entry, now)) }
 
-// "$45 monthly since Jan 2024: 36 payments, $1,620 so far."
+// "$45 a month: 36 payments, $1,620 so far."
 export function recurringSummary(entry, now = new Date()) {
   const paid = occurrences(entry, now)
   const ended = parseDate(entry.endedOn)
   return {
     count: paid.length,
     total: sum(paid, "amount"),
-    perMonth: round((Number(entry.amount) || 0) * (PER_MONTH[entry.repeats] ?? 0)),
-    since: parseDate(entry.date),
+    per: PER[entry.repeats],
     ended: ended && ended <= startOfDay(now) ? ended : null
   }
 }
@@ -143,6 +142,8 @@ export function upkeepSummary(entries, now = new Date()) {
 }
 
 // Newest first; undated entries last.
+export function yearOf(entry) { return String(entry.date ?? "").slice(0, 4) || "No date" }
+
 export function byNewest(a, b) {
   return String(b.date ?? "").localeCompare(String(a.date ?? ""))
 }

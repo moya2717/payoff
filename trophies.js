@@ -5,26 +5,23 @@
 import { html, money, monthYear, fullDate, whole, plural, longMonth, sum } from "./helpers.js"
 import { parseDate } from "./pay_schedule.js"
 
-// How much of the credit line a card is using, on its way down to 0%.
-// Under 30% is good for your credit score; over 75% hurts it. Without a
+// How much of the credit line a card is using, on its way down to 0%. Without a
 // limit, it shows how much of the starting balance is left instead.
 export function creditGauge(card) {
   const balance = Number(card.balance) || 0
   const limit = Number(card.creditLimit) || 0
 
   if (limit > 0) {
-    const used = Math.min(100, balance / limit * 100)
-    const level = used > 75 ? "bad" : used > 30 ? "warn" : "good"
+    const used = percentOf(balance, limit)
     return html`
-      <div class="gauge ${level}" role="meter" aria-label="${card.name}: credit used" aria-valuenow="${Math.round(used)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${used}%"></span></div>
-      <small class="gauge-label ${level}">${Math.round(used)}% of ${whole(limit)} limit used${used > 30 ? ` · under 30% helps your score` : ""}</small>
+      ${gauge(`${card.name}: credit used`, used, levelOf(used))}
+      <small class="gauge-label ${levelOf(used)}">${Math.round(used)}% of ${whole(limit)} limit used${used > 30 ? ` · under 30% helps your score` : ""}</small>
     `
   }
 
-  const start = Number(card.startBalance) || balance
-  const left = start > 0 ? Math.min(100, balance / start * 100) : 0
+  const left = percentOf(balance, Number(card.startBalance) || balance)
   return html`
-    <div class="gauge" role="meter" aria-label="${card.name}: balance left" aria-valuenow="${Math.round(left)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${left}%"></span></div>
+    ${gauge(`${card.name}: balance left`, left)}
     <small class="gauge-label">${Math.round(left)}% of the starting balance left · add the credit limit to track usage</small>
   `
 }
@@ -34,12 +31,20 @@ export function overallGauge(cards) {
   const withLimits = cards.filter(card => Number(card.creditLimit) > 0)
   if (withLimits.length === 0) return ""
   const limit = sum(withLimits, "creditLimit")
-  const used = Math.min(100, sum(withLimits, "balance") / limit * 100)
-  const level = used > 75 ? "bad" : used > 30 ? "warn" : "good"
+  const used = percentOf(sum(withLimits, "balance"), limit)
   return html`
-    <div class="gauge ${level}" role="meter" aria-label="Total credit used" aria-valuenow="${Math.round(used)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${used}%"></span></div>
+    ${gauge("Total credit used", used, levelOf(used))}
     <small class="gauge-label">${Math.round(used)}% of ${whole(limit)} total credit used</small>
   `
+}
+
+function percentOf(part, total) { return total > 0 ? Math.min(100, part / total * 100) : 0 }
+
+// Under 30% is good for your credit score; over 75% hurts it.
+function levelOf(used) { return used > 75 ? "bad" : used > 30 ? "warn" : "good" }
+
+function gauge(label, percent, level = "") {
+  return html`<div class="gauge ${level}" role="meter" aria-label="${label}" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><span style="width: ${percent}%"></span></div>`
 }
 
 // The Plan tab's "current boss": your focus card.

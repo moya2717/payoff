@@ -152,7 +152,7 @@ Open it from the Home Screen icon from then on. It runs full-screen and works
 offline. Data saved from the Home Screen app is separate from Safari's copy, so
 always use the icon.
 
-**Back up now and then** (More → Back up to Files). Deleting the Home Screen icon
+**Back up now and then** (⚙️ → Back up to Files). Deleting the Home Screen icon
 deletes its data.
 
 ## Run it on your computer
@@ -179,9 +179,12 @@ one-person framework"):
   - `payoff_plan.js`: the payoff simulation (pure math, whole cents).
   - `rate_offer.js`: what a balance transfer or a lower APR would really save.
   - `ledger.js`: your data, the budget math, check-offs (each payment remembers
-    exactly what it changed, so undo is exact), and saving/backups.
+    exactly what it changed, so undo is exact), and saving. Anything slow to work out
+    is remembered until your data or the day changes.
+  - `saved_data.js`: the shape of what's saved, and how older backups catch up.
+  - `clothes.js`: the closet: what's in stock, what sold, bundles, and its money.
   - `card_status.js`: paid up, coming due, or late, from a card's last payment.
-  - `wins.js`: badges and the on-time streak.
+  - `wins.js`: badges, the on-time streak, and the monthly recap.
   - `pdf_document.js`: a tiny PDF writer (text, boxes, lines; no library).
   - `expense_report.js`: the expense timeline PDF.
   - `budget_report.js`: the two-page budget report PDF.
@@ -203,11 +206,12 @@ one-person framework"):
     didn't write it all ourselves: it runs [U²-Net](https://github.com/xuebinqin/U-2-Net)
     with [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.17.3, both kept
     here as plain files and loaded only once you add a photo.
-- **Views are just functions** that turn the ledger into HTML (`today.js`, `plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `races.js`, `maintenance.js`, `closet.js`, `more.js`, `trophies.js`). On
+- **Views are just functions** that turn the ledger into HTML (`today.js`, `plan.js`, `paychecks.js`, `cards.js`, `budget.js`, `races.js`, `maintenance.js`, `closet.js`, `balances.js`, `more.js`, `trophies.js`). On
   any change the current screen re-renders, so there's no state to get out of sync.
 - **Convention over configuration.** One `data-action` attribute wires up every
   button; forms are generated from a field list in `forms.js`, so adding a card
-  field is one line.
+  field is one line. A form that does more than fill in fields
+  sits with its screen.
 - **Optimize for programmer happiness and clarity.** Code reads like prose,
   comments explain *why*, and the HTML helper escapes everything by default.
 - **Test what matters.** The money math and data handling are covered
@@ -219,7 +223,8 @@ file to GitHub at once and nothing can land in the wrong place.
 ```
 index.html, app.css     the page shell, tab bar, and iOS-style look
 app.js                  wires the Ledger to the page
-ledger.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
+ledger.js, saved_data.js,
+clothes.js, payoff_plan.js, rate_offer.js, pay_schedule.js,
 paycheck_plan.js, race_fund.js,
 card_status.js, wins.js,
 money_forecast.js, check_in.js, spending_pace.js,
@@ -231,12 +236,14 @@ cutout.js, cutout_worker.js
 today.js, plan.js, paychecks.js,
 cards.js, budget.js, races.js,
 maintenance.js,
-closet.js, more.js      one render function per screen (views)
+closet.js, balances.js,
+more.js                 one render function per screen (views)
 lower_rate.js           the answer to "would a lower rate help?"
 forecast.js, odds.js    the money forecast and the odds engine, on screen
 trophies.js             bosses, trophy shelf, and the monthly recap
 charts.js               small SVG charts
 forms.js                add/edit forms, built from field lists
+sharing.js, toasts.js   the share sheet, and the messages at the bottom
 helpers.js              formatting, typed dates, and safe HTML
 *.test.js               tests: npm test
 service-worker.js       offline support
