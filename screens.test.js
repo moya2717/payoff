@@ -1,7 +1,9 @@
-import { test } from "node:test"
+import { test, mock } from "node:test"
 import assert from "node:assert/strict"
 import { Ledger } from "./ledger.js"
+import { renderToday } from "./today.js"
 import { renderPlan } from "./plan.js"
+import { isoDate } from "./pay_schedule.js"
 import { renderSavingsWhatIf } from "./budget.js"
 import { buildCalendar } from "./calendar.js"
 
@@ -16,11 +18,12 @@ const ledgerWith = ({ cards, ...settings }) => {
 }
 
 test("a card with nothing ahead of it isn't told to wait its turn", () => {
-  const plan = String(renderPlan(ledgerWith({ cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90 }] })))
+  const ledger = ledgerWith({ cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90 }] })
+  const today = String(renderToday(ledger))
 
-  assert.match(plan, /first in line, but there&#39;s no extra money/)
-  assert.doesNotMatch(plan, /higher-priority cards/)
-  assert.doesNotMatch(plan, /This plan saves you/) // it is the minimums
+  assert.match(today, /first in line, but there&#39;s no extra money/)
+  assert.doesNotMatch(today, /higher-priority cards/)
+  assert.doesNotMatch(String(renderPlan(ledger)), /This plan saves you/) // it is the minimums
 })
 
 test("saving less is never credited with interest savings on cards that never get paid off", () => {
@@ -40,4 +43,36 @@ test("a reminder doesn't call a payment the minimum when it's more", () => {
   const cool = calendar.split("BEGIN:VEVENT").find(event => event.includes("Pay Cool"))
 
   assert.match(cool, /extra money left after your focus card/)
+})
+
+test("today says what to do in one place: warnings, the date, what's safe to spend, then this paycheck", () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-02-10T12:00:00") })
+  const ledger = ledgerWith({
+    cards: [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90, dueDay: 5, lastPaymentAmount: 90, lastPaymentOn: "2027-01-04" }],
+    incomes: [{ id: "i", name: "Job", frequency: "biweekly", paycheck: 1500, payday: "2027-02-05" }],
+    accounts: { checking: 900, savings: null }
+  })
+  const order = ["payment was missed", "Debt-free by", "Safe to spend", "This paycheck", "Visa past due"]
+  const today = String(renderToday(ledger))
+  mock.timers.reset()
+  const places = order.map(text => today.indexOf(text))
+
+  assert.ok(places.every(place => place >= 0), `missing one of ${order}`)
+  assert.deepEqual(places, [...places].sort((a, b) => a - b))
+})
+
+test("the monthly amounts show once: on Today until paydays are known, then on Plan", () => {
+  const cards = [{ name: "Visa", balance: 3000, apr: 24, minimumPayment: 90 }]
+  const undated = ledgerWith({ cards, incomes: [{ id: "i", name: "Job", frequency: "biweekly", paycheck: 1500 }] })
+  const dated = ledgerWith({ cards, incomes: [{ id: "i", name: "Job", frequency: "biweekly", paycheck: 1500, payday: isoDate(new Date()) }] })
+  const shows = view => /Pay this month/.test(view)
+
+  assert.deepEqual([shows(renderToday(undated)), shows(renderPlan(undated))], [true, false])
+  assert.deepEqual([shows(renderToday(dated)), shows(renderPlan(dated))], [false, true])
+  assert.match(String(renderToday(undated)), /When does everyone get paid/)
+})
+
+test("today makes sense before there are cards, and after they're gone", () => {
+  assert.match(String(renderToday(ledgerWith({ cards: [] }))), /Let&#39;s build your payoff plan/)
+  assert.match(String(renderToday(ledgerWith({ cards: [{ name: "Visa", balance: 0, apr: 24 }] }))), /You&#39;re debt-free!/)
 })

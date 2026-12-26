@@ -98,7 +98,7 @@ export const FORMS = {
     ]
   },
 
-  // Checking something off on the Paychecks tab, with the real amount and date.
+  // Checking something off a paycheck, with the real amount and date.
   payment: {
     noun: "payment",
     fields: [
@@ -137,7 +137,7 @@ export const FORMS = {
       { name: "apr", label: "APR (%)", ...rate, required: true, hint: "The purchase APR on your statement." },
       { name: "minimumPayment", label: "Minimum payment", ...money, hint: "Leave blank to estimate (1% + interest, at least $25)." },
       { name: "dueDay", label: "Due day of month", ...day },
-      { name: "lastPaymentAmount", label: "Last payment", ...money, hint: "What you paid most recently. Checking off a payment on the Paychecks tab fills this in for you." },
+      { name: "lastPaymentAmount", label: "Last payment", ...money, hint: "What you paid most recently. Checking off a payment on the Today tab fills this in for you." },
       { name: "lastPaymentOn", label: "Last payment date", type: "date", hint: "With the due day, this tells Payoff whether you're paid up, and what to pay if one was missed." },
       { name: "monthlyCharges", label: "New charges per month", ...money, hint: "Spending you'll keep putting on this card that isn't already in your Budget tab. It's added to the balance every month." },
       { name: "creditLimit", label: "Credit limit", ...money, hint: "Optional. Shows how much of your limit you're using." },

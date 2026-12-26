@@ -4,6 +4,7 @@
 
 import { Ledger } from "./ledger.js"
 import { buildCalendar } from "./calendar.js"
+import { renderToday } from "./today.js"
 import { renderPlan, renderWhatIf } from "./plan.js"
 import { renderPaychecks } from "./paychecks.js"
 import { renderCards } from "./cards.js"
@@ -19,12 +20,14 @@ import { buildBudgetReport } from "./budget_report.js"
 import { monthKey } from "./wins.js"
 import { isoDate } from "./pay_schedule.js"
 
+// Paychecks opens from Today rather than the tab bar, so Today stays lit.
 const TABS = {
+  today: { title: "Today", render: renderToday },
+  paychecks: { title: "Paychecks", render: renderPaychecks, under: "today" },
   plan: { title: "Payoff Plan", render: renderPlan },
-  paychecks: { title: "Paychecks", render: renderPaychecks },
   cards: { title: "Credit Cards", render: renderCards },
   budget: { title: "Budget", render: renderBudget },
-  maintenance: { title: "Maintenance", render: renderMaintenance },
+  stuff: { title: "Stuff", render: renderMaintenance },
   more: { title: "Settings", render: renderMore }
 }
 
@@ -33,20 +36,21 @@ const main = document.querySelector("main")
 const title = document.querySelector("header h1")
 const dialog = document.querySelector("dialog")
 
-// Screen state that isn't worth saving: which month the Paychecks tab shows,
+// Screen state that isn't worth saving: which month the Paychecks screen shows,
 // and which thing's maintenance log is open.
 const view = { monthOffset: 0, assetId: null, category: null }
 
 function currentTab() {
   const tab = location.hash.slice(1)
-  return TABS[tab] ? tab : "plan"
+  return TABS[tab] ? tab : "today"
 }
 
 function render() {
-  const tab = currentTab()
-  title.textContent = TABS[tab].title
-  main.innerHTML = TABS[tab].render(ledger, view)
-  document.querySelectorAll("nav [data-tab]").forEach(link => link.toggleAttribute("aria-current", link.dataset.tab === tab))
+  const name = currentTab()
+  const tab = TABS[name]
+  title.textContent = tab.title
+  main.innerHTML = tab.render(ledger, view)
+  document.querySelectorAll("nav [data-tab]").forEach(link => link.toggleAttribute("aria-current", link.dataset.tab === (tab.under ?? name)))
 }
 
 function showTab(tab) {
@@ -68,7 +72,7 @@ const actions = {
   edit: ({ kind, id }) => openForm(kind, id),
   "close-dialog": () => dialog.close(),
 
-  // Checking things off on the Paychecks tab.
+  // Checking things off a paycheck.
   "toggle-paid"(data) {
     const step = stepFrom(data)
     if (ledger.payment(step.key)) ledger.undo(step.key)
@@ -303,7 +307,7 @@ async function restore(input) {
   try {
     if (confirm("Replace everything on this phone with the backup?")) {
       ledger.import(await file.text())
-      showTab("plan")
+      showTab("today")
     }
   } catch (error) {
     alert(error instanceof SyntaxError ? "That file couldn't be read." : error.message)
@@ -345,7 +349,17 @@ function showNextToast() {
 }
 
 window.addEventListener("hashchange", render)
-render()
+
+// Always open on Today, even from a Home Screen icon saved when Plan came first.
+showTab("today")
+
+// Left open overnight, Today should still mean today.
+let shownOn = today()
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || shownOn === today()) return
+  shownOn = today()
+  render()
+})
 
 // Work offline, and ask iOS not to clear our storage.
 navigator.serviceWorker?.register("service-worker.js")

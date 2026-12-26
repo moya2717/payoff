@@ -2,7 +2,7 @@
   "name": "Payoff",
   "short_name": "Payoff",
   "description": "Pay off credit card debt the smart way.",
-  "start_url": "./#plan",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f2f2f7",

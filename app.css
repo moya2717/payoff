@@ -180,7 +180,7 @@ section > .breakdown { margin: 0; }
   background: var(--warn-soft);
   font-size: 15px;
 }
-.hero + .alert { margin-top: 12px; }
+.alert:first-child { margin-top: 0; }
 .alert + .alert { margin-top: -20px; }
 .alert.bad { background: var(--bad-soft); }
 
@@ -402,10 +402,9 @@ nav a { white-space: nowrap; }
 .check-head.done > .grow > strong { color: var(--muted); }
 .check.current .check-head strong { color: var(--accent); }
 
-.accounts h2.bad { color: #ffd6d3; }
-.accounts .note { margin: 6px 0 0; color: inherit; opacity: 0.85; }
-.accounts .link { margin-top: 12px; padding: 0; color: inherit; text-decoration: underline; font-size: 15px; }
-.summary.accounts { background: var(--solid); color: #fff; }
+.accounts h2.bad { color: var(--bad); }
+.accounts .note { margin: 6px 0 0; }
+.accounts .link { margin-top: 12px; font-size: 15px; }
 .intro p.note { margin: 6px 0 0; }
 
 /* Check-in */
