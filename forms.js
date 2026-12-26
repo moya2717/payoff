@@ -52,6 +52,16 @@ export const FORMS = {
     ]
   },
 
+  races: {
+    noun: "event",
+    fields: [
+      { name: "name", label: "Name", type: "text", placeholder: "Spring 10K, State tournament…", required: true },
+      { name: "cost", label: "Total cost", ...money, required: true, hint: "Entry, travel, food, a place to stay. Change it anytime, and your paychecks adjust." },
+      { name: "on", label: "Date", type: "date", required: true, hint: "If you pay to sign up sooner, add that as its own line with the sign-up date." },
+      { name: "saved", label: "Already set aside", ...money, hint: "Optional. Leave out anything you've ticked off on a paycheck." }
+    ]
+  },
+
   bills: {
     noun: "bill",
     fields: [
@@ -92,6 +102,7 @@ export const FORMS = {
     noun: "expense",
     fields: [
       { name: "assetId", type: "hidden" },
+      { name: "raceId", type: "hidden" },
       { name: "date", label: "Date", type: "date", required: true, hint: "For something that repeats, when it started." },
       { name: "name", label: "What was it", type: "text", placeholder: "Oil change, new tires, physical therapy…", required: true },
       { name: "type", label: "Type", type: "choice", default: "routine", wrap: true, options: ENTRY_TYPES },

@@ -4,7 +4,7 @@
 // the check you're living on; this screen has every month's.
 
 import { addMonths, firstOfMonth, startOfDay, addDays, parseDate } from "./pay_schedule.js"
-import { html, money, shortDate, weekdayDate } from "./helpers.js"
+import { html, money, brief, shortDate, weekdayDate } from "./helpers.js"
 
 export function renderPaychecks(ledger, { monthOffset = 0 } = {}) {
   const payroll = ledger.payroll
@@ -52,7 +52,7 @@ export function renderCheck(ledger, check, { isCurrent }) {
   const receipt = ledger.receiptFor(check)
   const steps = ledger.checklist(check)
   const stepFor = item => steps.find(step => step.item === item)
-  const savings = steps.find(step => step.type === "savings")
+  const savings = steps.filter(step => step.type === "savings")
   const extras = steps.filter(step => step.type === "extra")
   const paid = steps.filter(step => step.payment).length
   const allDone = receipt.payment && paid === steps.length
@@ -80,7 +80,7 @@ export function renderCheck(ledger, check, { isCurrent }) {
           if (item.kind === "pastdue") return stepRow(step, step.name, `Missed ${shortDate(item.due)}. Pay this first, as soon as you can.`, "short")
           return stepRow(step, `${item.record.name}${item.kind === "card" ? " minimum" : ""}`, item.due ? `Due ${weekdayDate(item.due)}` : "No due date set")
         })}
-        ${savings ? stepRow(savings, "Savings", `${check.days} days of your savings goals`) : ""}
+        ${savings.map(step => stepRow(step, step.name, step.refId ? raceProgress(ledger, step) : `${check.days} days of your savings goals`))}
         <li class="row">
           <span class="tick-space"></span>
           <div class="grow"><strong>Everyday spending</strong><small>${check.days} days of your spending budget</small></div>
@@ -108,6 +108,11 @@ export function renderCheck(ledger, check, { isCurrent }) {
       </ul>
     </section>
   `
+}
+
+function raceProgress(ledger, { refId }) {
+  const fund = ledger.raceFund(refId)
+  return fund ? `${brief(fund.saved)} of ${brief(fund.cost)} so far, for ${shortDate(fund.on)}` : ""
 }
 
 // A line you can check off. Tapping the circle marks it paid at the planned

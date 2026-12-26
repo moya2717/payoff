@@ -24,6 +24,9 @@ export function money(amount, { whole = false } = {}) {
   return (whole ? wholeDollars : dollars).format(Number(amount) || 0)
 }
 
+// $290, but $87.50: cents only when there are some.
+export function brief(amount) { return money(amount, { whole: Number.isInteger(amount) }) }
+
 // Dollars to the nearest cent, so sums never drift.
 export function round(dollars) { return Math.round(dollars * 100) / 100 }
 

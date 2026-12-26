@@ -26,6 +26,7 @@ export const ENTRY_TYPES = {
   gear: "🛒 Gear",
   membership: "🎟️ Membership",
   session: "🗓️ Session or visit",
+  race: "🏁 Race or competition",
   injury: "🩹 Injury",
   travel: "✈️ Travel"
 }

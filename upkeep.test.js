@@ -2,6 +2,8 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { upkeepSummary, byNewest } from "./upkeep.js"
 import { Ledger } from "./ledger.js"
+import { renderMaintenance } from "./maintenance.js"
+import { buildExpenseReport } from "./expense_report.js"
 
 class MemoryStorage {
   #items = new Map()
@@ -125,4 +127,13 @@ test("membership payments add to spending but not to the visit count", () => {
   const entries = [...occurrences({ date: "2026-11-01", amount: 45, repeats: "monthly" }, now), { date: "2026-12-03", amount: 30 }]
   const series = monthlySeries(entries, () => "health", now, 12)
   assert.deepEqual([series[10].total, series[10].count, series[11].total, series[11].count], [45, 0, 75, 1])
+})
+
+test("a race is a kind of expense of its own, on the list and in the PDF", () => {
+  const ledger = new Ledger(new MemoryStorage())
+  const running = ledger.save("assets", { name: "Running", category: "hobby" })
+  ledger.save("upkeep", { assetId: running.id, date: "2027-03-06", name: "Half marathon", type: "race", amount: 85 })
+
+  assert.match(String(renderMaintenance(ledger, { assetId: running.id })), /Half marathon.*Race or competition/s)
+  assert.match(Buffer.from(buildExpenseReport(ledger, { now: NOW })).toString("latin1"), /Race or competition/)
 })

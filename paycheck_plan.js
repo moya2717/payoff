@@ -2,16 +2,16 @@
 // everything due from that payday up to the day before the next one.
 // So the Nov 28 check covers rent on Dec 1, and nothing sneaks up on you.
 //
-// After bills, card minimums, and its share of savings and everyday spending, whatever a
-// check has left over goes to the focus card, unless a check coming up soon
+// After bills, card minimums, and its share of savings, races, and everyday spending,
+// whatever a check has left over goes to the focus card, unless a check coming up soon
 // will be short. Then this one holds back just enough to cover it.
 
 import { minimumCentsFor } from "./payoff_plan.js"
 import { dayInMonth, firstOfMonth, addMonths, daysBetween, isoDate } from "./pay_schedule.js"
-import { round } from "./helpers.js"
+import { round, sum } from "./helpers.js"
 
 export class PaycheckPlan {
-  constructor({ payroll, month, bills = [], cards = [], spendingTotal = 0, savingsTotal = 0, paidCardIds = [], paid = new Map(), catchUps = [] }) {
+  constructor({ payroll, month, bills = [], cards = [], spendingTotal = 0, savingsTotal = 0, setAsides = [], paidCardIds = [], paid = new Map(), catchUps = [] }) {
     this.payroll = payroll
     this.month = firstOfMonth(month)
     this.bills = bills
@@ -19,6 +19,8 @@ export class PaycheckPlan {
     this.cards = cards.filter(card => Number(card.balance) > 0 || paidCardIds.includes(card.id))
     this.spendingTotal = Number(spendingTotal) || 0
     this.savingsTotal = Number(savingsTotal) || 0
+    // Money for races, each with the payday it comes out of.
+    this.setAsides = setAsides
     // What you actually paid for items already checked off, by key. A bill
     // that came in higher leaves less for the cards, and the math follows.
     this.paid = paid
@@ -67,11 +69,12 @@ export class PaycheckPlan {
       const days = daysBetween(payday, until)
       const spending = round(this.spendingTotal * days * 12 / 365)
       const saving = round(this.savingsTotal * days * 12 / 365)
+      const setAsides = this.setAsides.filter(setAside => setAside.payday === isoDate(payday))
       const bills = items.filter(item => item.kind === "bill").reduce((sum, item) => sum + item.amount, 0)
       const minimums = items.filter(item => item.kind !== "bill").reduce((sum, item) => sum + item.amount, 0)
-      const forCards = round(amount - saving - bills - spending)
+      const forCards = round(amount - saving - sum(setAsides, "amount") - bills - spending)
 
-      return { payday, until, days, amount, sources, items, saving, spending, forCards, leftover: round(forCards - minimums) }
+      return { payday, until, days, amount, sources, items, saving, setAsides, spending, forCards, leftover: round(forCards - minimums) }
     })
   }
 
